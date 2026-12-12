@@ -96,8 +96,12 @@ select{border:1px solid var(--line);background:var(--soft);color:var(--ink);padd
 .review li{background:var(--soft);border-radius:14px;padding:12px 14px}
 .tag{font-size:12px;font-weight:800}.tag.ok{color:var(--ok)}.tag.bad{color:var(--bad)}
 .hist{list-style:none;padding:0;margin:10px 0 0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
-.hist li{min-width:0}
-.hist button{width:100%;text-align:left;background:var(--soft);color:var(--ink);box-shadow:none;font-weight:650;display:flex;justify-content:space-between;gap:10px}
+.hist li{min-width:0;display:flex;gap:6px;align-items:stretch}
+.hist li>button[data-h]{flex:1 1 auto;min-width:0}
+.hist .del{flex:none;width:44px;padding:0;display:grid;place-items:center;background:var(--soft);color:var(--mut);box-shadow:none}
+.hist .del:hover,.hist .del:focus-visible{color:var(--bad);background:var(--badbg)}
+.hist .del svg{width:18px;height:18px}
+.hist button{width:100%;text-align:left;background:var(--soft);color:var(--ink);box-shadow:none;font-weight:650;display:flex;justify-content:space-between;align-items:center;gap:10px}
 .hist span{color:var(--mut);font-weight:500;font-size:13px;flex:none}
 .hist span:first-child{flex:1 1 auto;min-width:0}
 .vid{display:grid;gap:14px;margin-top:14px}
@@ -427,9 +431,9 @@ function saveH(name,text){
 function setBest(p){const h=getH();const x=h.find(x=>x.name===docName);if(x){x.best=Math.max(x.best??0,p);try{localStorage.setItem(HK,JSON.stringify(h))}catch(e){}}drawH()}
 function drawH(){
   const h=getH();$('histBox').classList.toggle('hidden',!h.length);
-  $('hist').innerHTML=h.map((x,i)=>`<li><button data-h="${i}"><span style="color:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px">${esc(x.name)}</span><span>${x.best!=null?'En iyi %'+x.best:new Date(x.at).toLocaleDateString('tr-TR')}</span></button></li>`).join('');
+  $('hist').innerHTML=h.map((x,i)=>`<li><button data-h="${i}"><span style="color:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px">${esc(x.name)}</span><span>${x.best!=null?'En iyi %'+x.best:new Date(x.at).toLocaleDateString('tr-TR')}</span></button><button class="del" data-del="${i}" aria-label="${esc(x.name)} kaydını sil" title="Listeden kaldır"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button></li>`).join('');
 }
-$('hist').onclick=e=>{const b=e.target.closest('[data-h]');if(!b)return;const x=getH()[+b.dataset.h];if(x)run(x.name,x.text,false)};
+$('hist').onclick=e=>{const d=e.target.closest('[data-del]');if(d){const h=getH();h.splice(+d.dataset.del,1);try{localStorage.setItem(HK,JSON.stringify(h))}catch(e){}drawH();return}const b=e.target.closest('[data-h]');if(!b)return;const x=getH()[+b.dataset.h];if(x)run(x.name,x.text,false)};
 
 /* ---------- özet ---------- */
 function corpus(){return files.filter(f=>f.text).map(f=>`===== ${f.name} =====\n${f.text}`).join('\n\n')}
