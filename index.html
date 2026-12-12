@@ -102,7 +102,7 @@ select{border:1px solid var(--line);background:var(--soft);color:var(--ink);padd
 .vid canvas,.vid video{width:100%;max-width:340px;aspect-ratio:9/16;border-radius:18px;background:#111;justify-self:center;box-shadow:0 14px 34px rgba(10,8,60,.35)}
 .vprog{height:8px;background:var(--soft);border-radius:99px;overflow:hidden}
 .vprog i{display:block;height:100%;width:0;background:var(--grad)}
-.brand{justify-content:space-between;flex-wrap:wrap;row-gap:10px}.brand b{white-space:nowrap}body.adm header h1,body.adm header p,body.adm .steps{display:none}body.adm header{padding-bottom:6px}
+.brand{justify-content:space-between;flex-wrap:wrap;row-gap:10px}.brand b{white-space:nowrap}.bn{display:grid;gap:2px;line-height:1.1}.bn small{display:flex;align-items:center;gap:5px;font-size:11.5px;font-weight:650;letter-spacing:.02em;color:#ddd6fe;white-space:nowrap}body.adm header h1,body.adm header p,body.adm .steps{display:none}body.adm header{padding-bottom:6px}
 .brand>div{display:flex;align-items:center;gap:12px}
 #ubar{display:flex;align-items:center;gap:8px}
 #ubar button{min-height:38px;padding:4px 12px;font-size:14px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);box-shadow:none}
@@ -141,7 +141,7 @@ footer{padding:8px 4px 40px;color:rgba(255,255,255,.7);font-size:13px}
 <body>
 <div class="wrap">
 <header>
-  <div class="brand"><div><img src="icon-192.png" alt=""><b>QUIZai</b></div><div id="ubar" class="hidden"><span id="uname"></span><button id="adminBtn" class="hidden">Yapımcı paneli</button><button id="logout">Çıkış</button></div></div>
+  <div class="brand"><div><img src="icon-192.png" alt=""><span class="bn"><b>QUIZai</b><small><svg width="10" height="10" viewBox="0 0 24 24" fill="#c4b5fd" aria-hidden="true"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>Yapımcı: Mustafa ŞENTÜRK</small></span></div><div id="ubar" class="hidden"><span id="uname"></span><button id="adminBtn" class="hidden">Yapımcı paneli</button><button id="logout">Çıkış</button></div></div>
   <h1>Notlarını <span>özetle</span>, kendini test et</h1>
   <p>PDF, PowerPoint, Word veya Excel dosyanı seç. Önemli noktaları çıkarır, sana quiz ve kısa bir özet videosu hazırlar. İnternet gerekmez.</p>
   <div class="steps"><span>1 · Dosya seç</span><span>2 · Özeti oku</span><span>3 · Quiz çöz</span><span>4 · Video yap</span></div>
