@@ -20,7 +20,7 @@
   // Satırları paragrafa, paragrafları cümleye böl; kısa başlık satırlarını işaretle
   function segment(text) {
     const lines = clean(text).split('\n').map(l => l.trim());
-    const out = []; let heading = ''; let buf = ''; let slide = 0;
+    const out = []; let heading = ''; let buf = ''; let slide = 0; let fileNo = 0;
     const flush = () => {
       if (!buf) return;
       // kısaltmalardaki noktayı koru ki cümle ortadan bölünmesin
@@ -36,8 +36,11 @@
     };
     for (let li = 0; li < lines.length; li++) {
       const l = lines[li], nx = lines[li + 1] || '';
-      { const sm = l.match(/^--- Slayt (\d+)/); if (sm) { flush(); slide = +sm[1]; continue; } }
-      if (!l || /^--- (Sayfa|Slayt)/.test(l) || /^=====/.test(l)) { flush(); continue; }
+      { const sm = l.match(/^--- Slayt (\d+)/); if (sm) { flush(); slide = fileNo * 10000 + +sm[1]; continue; } }
+      // sayfa/görsel işareti: cümle yarıda kalmışsa bölme, sadece konumu güncelle
+      { const pm2 = l.match(/^--- Sayfa (\d+)/); if (pm2) { if (!buf || /[.!?:]$/.test(buf)) flush(); slide = fileNo * 10000 + +pm2[1]; continue; } }
+      if (/^=====/.test(l)) { flush(); fileNo++; heading = ''; slide = 0; continue; }
+      if (!l) { flush(); continue; }
       if (/^## /.test(l)) { flush(); heading = l.slice(3).trim(); continue; }
       // "• Terim :: anlam" sözlük satırı
       const pm = l.match(/^•\s*(.+?) :: (.+)$/);
@@ -45,7 +48,7 @@
       const wc = l.split(/\s+/).length;
       if (wc <= 8 && !/[.,;:]$/.test(l) && /^[A-ZÇĞİÖŞÜ0-9"“(]/.test(l) && (!buf || /[.!?:]$/.test(buf)) && !/[.!?;]\s/.test(l) && !/^[a-zçğıöşü]/.test(nx) && /[A-Za-zÇĞİÖŞÜçğıöşü]/.test(l) && !/^\d+$/.test(l)) { flush(); heading = l.replace(/^[\d.\-•\s]+/, ''); continue; }
       // madde işaretli satır kendi başına bir cümle olabilir
-      if (/^[•\-–*▪●○]\s*/.test(l)) { flush(); buf = l.replace(/^[•\-–*▪●○]\s*/, ''); if (!/[.!?]$/.test(buf)) buf += '.'; flush(); continue; }
+      if (/^[•\-–*▪●○◦■□➢➤►✓✔\uF000-\uF0FF]\s*/.test(l)) { flush(); buf = l.replace(/^[•\-–*▪●○◦■□➢➤►✓✔\uF000-\uF0FF]\s*/, ''); if (!/[.!?]$/.test(buf)) buf += '.'; flush(); continue; }
       buf += (buf ? ' ' : '') + l;
     }
     flush();
@@ -192,6 +195,53 @@
     return out.join('\n\n');
   }
 
+  // Düz metin (Word, PDF, ODT, TXT...): terim-anlam satırlarını ve tablo satırlarını sözlük satırına çevir
+  const BUL = /^[•\-–*▪●○◦■□➢➤►✓✔·\uF000-\uF0FF]\s*/;
+  const HEADER_ROW = /^(terim|terimler|kavram|kavramlar|term|terms|latince|türkçe|ingilizce|kelime|sözcük|anlam|anlamı|anlamlar|açıklama|tanım|meaning|definition)$/i;
+  function flatToText(text) {
+    const raw = String(text).replace(/\r/g, '').split('\n');
+    // 1) tablo satırları (sekmeyle ayrılmış hücreler)
+    const L = [];
+    for (const r of raw) {
+      if (r.includes('\t') && !/^(--- |## |=====)/.test(r.trim())) {
+        const cells = r.split('\t').map(c => tidy(c)).filter(Boolean);
+        if (cells.length === 2 && HEADER_ROW.test(cells[0]) && HEADER_ROW.test(cells[1])) continue;
+        if (cells.length === 2 && WC(cells[0]) <= 6 && !/[.!?]$/.test(cells[0])) { L.push('• ' + cells[0] + ' :: ' + cells[1].replace(/[.]$/, '')); continue; }
+        L.push(cells.join(', ') + (cells.length > 1 && !/[.!?:]$/.test(cells[cells.length - 1]) ? '.' : ''));
+        continue;
+      }
+      L.push(r.replace(/[ \t ]+/g, ' ').trim());
+    }
+    // 2) sarılmış satırları birleştir (küçük harfle devam eden satır öncekine aittir)
+    const M = [], inS = []; let sl = false;
+    for (const l of L) {
+      if (/^--- Slayt /.test(l)) sl = true; else if (/^=====/.test(l)) sl = false;
+      if (sl) { M.push(l); inS[M.length - 1] = true; continue; }
+      const prev = M[M.length - 1];
+      const plain = x => x && !/^(--- |## |=====|• .* :: )/.test(x);
+      if (prev !== undefined && !inS[M.length - 1] && /^[•▪●○◦■□➢➤►✓✔·\uF000-\uF0FF]$/.test(prev) && l) { M[M.length - 1] = '• ' + l; continue; }
+      if (!inS[M.length - 1] && plain(prev) && plain(l) && !/[.!?:]$/.test(prev) && /^[a-zçğıöşü(]/.test(l) && !BUL.test(l)) M[M.length - 1] = prev + ' ' + l;
+      else M.push(l);
+    }
+    // künye satırları (hazırlayan, öğretim üyesi, teşekkür...) özete girmesin
+    for (let i = 0; i < M.length; i++) if (M[i] && !inS[i] && !/^(--- |=====)/.test(M[i]) && META.test(M[i]) && WC(M[i]) <= 14) M[i] = '';
+    // 3) terim-anlam satırları: art arda en az iki tane ya da madde işaretli olanlar
+    const cand = M.map((l, i) => {
+      if (!l || inS[i] || /^(--- |## |=====)/.test(l) || / :: /.test(l)) return null;
+      const t = tidy(l.replace(BUL, '')); const pr = pairOf(t);
+      if (!pr || WC(pr.def) > 14 || /[.!?]$/.test(pr.term)) return null;
+      return { pr, bul: BUL.test(l) };
+    });
+    const near = (i, d) => { for (let k = i + d; k >= 0 && k < M.length; k += d) { if (!M[k]) continue; if (/^(--- Sayfa)/.test(M[k])) continue; return k; } return -1; };
+    return M.map((l, i) => {
+      const c = cand[i]; if (!c) return l;
+      const a = near(i, -1), b = near(i, 1);
+      const run = (a >= 0 && (cand[a] || / :: /.test(M[a]))) || (b >= 0 && (cand[b] || / :: /.test(M[b])));
+      if (!run && !c.bul) return l;
+      return '• ' + c.pr.term + ' :: ' + c.pr.def.replace(/[.]$/, '');
+    }).join('\n');
+  }
+
   const jacc = (a, b) => { let i = 0; for (const x of a) if (b.has(x)) i++; return i / (a.size + b.size - i || 1); };
 
   function pickTop(sents, k) {
@@ -235,7 +285,8 @@
   const cap = s => s.charAt(0).toLocaleUpperCase('tr') + s.slice(1);
 
   function summarize(text) {
-    const A = analyze(text);
+    const FT = flatToText(text); const A = analyze(FT);
+    const h0 = (FT.match(/^## (.{2,120})$/m) || [])[1];
     if (A.sents.length < 2) throw new Error('Dosyada özetlenecek kadar metin bulunamadı');
     const isShortPair = s => s.pair && s.pair.def.length <= 70;
     const prose = A.sents.filter(s => !isShortPair(s));
@@ -261,7 +312,7 @@
       return { terim: /^[a-zçğıöşü]/.test(t.word) ? cap(t.word) : t.word, tanim: def ? def.text : '' };
     });
     const firstH = A.sents.find(s => s.heading);
-    const title = firstH ? [firstH.heading] : null;
+    const title = h0 && !/^--- Slayt /m.test(FT) ? [h0.trim()] : firstH ? [firstH.heading] : null;
     return {
       baslik: title ? title[0] : (A.terms[0] ? cap(A.terms[0].word) + ' özeti' : 'Özet'),
       genel_bakis: overview,
@@ -424,5 +475,5 @@
     return shuffle(qs, r);
   }
 
-  root.Engine = { summarize, build, segment, slidesToText, slideTitle };
+  root.Engine = { summarize, build, segment, slidesToText, slideTitle, flatToText };
 })(typeof window !== 'undefined' ? window : globalThis);
