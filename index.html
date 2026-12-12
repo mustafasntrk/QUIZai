@@ -840,7 +840,9 @@ function sayOne(text,rate){return new Promise(res=>{
   const t=speakable(text);if(!t||!/[\p{L}\d]/u.test(t))return res();
   const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';const v=trVoice();if(v)u.voice=v;u.rate=rate||0.92;u.pitch=1.05;
   let done=false;const fin=()=>{if(!done){done=true;clearTimeout(to);res()}};
-  const to=setTimeout(fin,(t.length*0.12+3)*1000);u.onend=fin;u.onerror=fin;
+  const to=setTimeout(fin,(t.length*0.12+3)*1000);u.onend=fin;u.onerror=e=>{window.__ttsErr=e&&e.error;fin()};
+  (window.__utts=window.__utts||[]).push(u);if(window.__utts.length>20)window.__utts.shift(); // Safari: konuşma bitmeden silinmesin
+  if(speechSynthesis.paused&&speechSynthesis.resume)speechSynthesis.resume();
   speechSynthesis.speak(u);
 })}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -868,7 +870,7 @@ let speaking=false;
 async function speakVideo(){
   if(speaking){vRun++;speechSynthesis.cancel();return}
   if(!summary||!window.speechSynthesis)return;
-  const run=++vRun;speechSynthesis.cancel();speaking=true;
+  const run=++vRun;if(speechSynthesis.speaking||speechSynthesis.pending)speechSynthesis.cancel();speechSynthesis.resume&&speechSynthesis.resume();speaking=true;
   const V=vSlides();
   $('vOut').pause&&$('vOut').pause();$('vOut').classList.add('hidden');vc.classList.remove('hidden');$('vBarBox').classList.remove('hidden');
   $('vSpeak').textContent='Durdur';$('mkV').disabled=true;$('vAgain').disabled=true;$('vSave').disabled=true;
