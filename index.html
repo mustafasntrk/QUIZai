@@ -69,7 +69,7 @@ select{border:1px solid var(--line);background:var(--soft);color:var(--ink);padd
 .err-box{background:var(--badbg);color:var(--bad);padding:14px 16px;border-radius:14px;margin:14px 0 0}
 .lead{font-size:16px;margin:12px 0 20px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(37,99,235,.08),rgba(124,58,237,.12));border:1px solid var(--line)}
 .pts{list-style:none;padding:0;margin:0;display:grid;gap:12px;counter-reset:p}
-.pts li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;counter-increment:p}
+.pts li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;counter-increment:p;align-items:start}.pts li>div{min-width:0}
 .pts li::before{content:counter(p);width:32px;height:32px;border-radius:10px;background:var(--grad);color:#fff;font-weight:800;font-size:14px;display:grid;place-items:center}
 .pts li small{display:block;color:var(--purple);font-weight:700;font-size:12px}
 @media(prefers-color-scheme:dark){.pts li small{color:#c4b5fd}}
@@ -381,7 +381,7 @@ function run(name,text,save){
     if(save){saveH(name,text);window.OQ&&OQ.log('ozet',{name})}
     $('sTitle').textContent=summary.baslik;
     $('sLead').textContent=summary.genel_bakis;
-    $('sPts').innerHTML=summary.onemli_noktalar.map(p=>`<li>${p.baslik?`<small>${esc(p.baslik)}</small>`:''}${esc(p.aciklama)}</li>`).join('');
+    $('sPts').innerHTML=summary.onemli_noktalar.map(p=>`<li><div>${p.baslik?`<small>${esc(p.baslik)}</small>`:''}${esc(p.aciklama)}</div></li>`).join('');
     $('sTerms').innerHTML=summary.anahtar_kavramlar.map(t=>`<div><dt>${esc(t.terim)}</dt><dd>${esc(t.tanim)}</dd></div>`).join('');
   }catch(e){$('sTitle').textContent='Özet çıkarılamadı';$('sLead').textContent=e.message;$('sPts').innerHTML='';$('sTerms').innerHTML='';summary=null}
   $('mkQ').disabled=!summary;$('mkV').disabled=!summary;
