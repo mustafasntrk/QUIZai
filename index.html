@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Özet ve Quiz</title>
+<meta name="claude:search" content="İnternetsiz çalışan bir çalışma uygulaması: PDF, PowerPoint, Word veya Excel dosyası seçilir, önemli cümleler özet olarak çıkarılır ve bunlardan boşluk doldurma, doğru/yanlış ve çoktan seçmeli sorulardan oluşan bir quiz üretilir. Sarı vurgulu sade beyaz arayüz, telefona uygun. Ders notu özetleyici ve test hazırlayıcı.">
+<meta name="theme-color" content="#ffe14d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Özet Quiz">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#161616,#f2f2f2);--mut:light-dark(#5d5d5d,#a8a8a8);--hl:#ffe14d;--hl2:light-dark(#fff6c2,#3a3212);--line:light-dark(#e3e3e3,#2d2d2d);--card:light-dark(#f6f6f4,#1c1c1c);--ok:light-dark(#0f7a3d,#5fd68f);--okbg:light-dark(#e3f6ea,#12301f);--bad:light-dark(#c4271b,#ff7b70);--badbg:light-dark(#fde6e4,#3a1714)}
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#fff;--ink:#161616;--mut:#5d5d5d;--hl2:#fff6c2;--line:#e3e3e3;--card:#f6f6f4;--ok:#0f7a3d;--okbg:#e3f6ea;--bad:#c4271b;--badbg:#fde6e4}
+@media(prefers-color-scheme:dark){:root{--bg:#121212;--ink:#f2f2f2;--mut:#a8a8a8;--hl2:#3a3212;--line:#2d2d2d;--card:#1c1c1c;--ok:#5fd68f;--okbg:#12301f;--bad:#ff7b70;--badbg:#3a1714}}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+h1,h2,h3{line-height:1.1;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(30px,7vw,48px);font-weight:850}
+h2{font-size:clamp(24px,5vw,32px);font-weight:800}
+h3{font-size:18px;font-weight:700}
+mark{background:linear-gradient(transparent 55%,var(--hl) 55%);color:inherit;padding:0 2px}
+.wrap{max-width:900px;margin:0 auto;padding:0 18px}
+header{padding:26px 0 18px}
+header p{color:var(--mut);margin:10px 0 0;font-size:16px}
+button,select{font:inherit;font-size:16px;min-height:46px;border-radius:12px;cursor:pointer}
+button{border:2px solid var(--ink);background:var(--ink);color:var(--bg);padding:8px 18px;font-weight:650}
+button.alt{background:transparent;color:var(--ink)}
+button.hl{background:var(--hl);color:#161616;border-color:#161616}
+button:disabled{opacity:.45}
+button:focus-visible,select:focus-visible,.drop:focus-visible{outline:3px solid var(--hl);outline-offset:2px}
+select{border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 10px;width:100%}
+.drop{display:grid;place-items:center;text-align:center;min-height:min(38vh,300px);border:3px dashed var(--ink);border-radius:20px;background:var(--hl2);padding:24px;cursor:pointer}
+.drop.over{background:var(--hl)}
+.drop strong{font-size:clamp(21px,5vw,26px);font-weight:800;display:block}
+.types{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}
+.types span{background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:3px 10px;font-size:13px;font-weight:600}
+.files{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
+.files li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.files .nm{font-weight:600;flex:1 1 180px;overflow-wrap:anywhere}
+.files .st{color:var(--mut);font-size:14px}
+.files .st.err{color:var(--bad)}
+.files button{min-height:36px;padding:2px 10px;font-size:14px;border-width:1px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0 10px}
+.grid3 label{display:grid;gap:4px;font-size:14px;font-weight:600}
+@media(max-width:480px){.grid3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.grid3 label:last-child{grid-column:span 2}}
+.note{color:var(--mut);font-size:14px}
+section{padding:28px 0;border-top:1px solid var(--line)}
+.status{display:flex;gap:12px;align-items:center;padding:16px;border-radius:12px;background:var(--card);margin:16px 0}
+.spin{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:s .8s linear infinite;flex:none}
+@keyframes s{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.err-box{background:var(--badbg);color:var(--bad);padding:14px 16px;border-radius:12px;margin:16px 0}
+.lead{font-size:17px;margin:12px 0 22px;padding:14px 16px;background:var(--card);border-radius:14px}
+.pts{list-style:none;padding:0;margin:0;display:grid;gap:14px}
+.pts li{border-left:6px solid var(--hl);padding:2px 0 2px 14px}
+.pts li small{display:block;color:var(--mut);font-weight:600;font-size:13px}
+.terms{margin-top:26px}
+.terms dl{margin:10px 0 0;display:grid;gap:10px}
+.terms div{background:var(--card);border-radius:12px;padding:10px 14px}
+.terms dt{font-weight:750}
+.terms dd{margin:2px 0 0;color:var(--mut);font-size:15px}
+.prog{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:12px 0 20px}
+.prog i{display:block;height:100%;background:var(--hl);transition:width .3s}
+.kind{display:inline-block;background:var(--hl);color:#161616;border-radius:99px;padding:2px 10px;font-size:13px;font-weight:700;margin-bottom:10px}
+.q{font-size:clamp(18px,4.4vw,22px);font-weight:650;line-height:1.35;margin:0 0 16px;white-space:pre-line}
+.opts{display:grid;gap:10px}
+.opt{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;background:var(--bg);color:var(--ink);border:2px solid var(--line);font-weight:500;padding:12px 14px}
+.opt b{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--card);font-size:14px}
+.opt:disabled{opacity:1}
+.opt.ok{border-color:var(--ok);background:var(--okbg)}.opt.ok b{background:var(--ok);color:#fff}
+.opt.bad{border-color:var(--bad);background:var(--badbg)}.opt.bad b{background:var(--bad);color:#fff}
+.exp{margin:14px 0 0;padding:14px 16px;border-radius:12px;background:var(--card)}
+.score{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.big{font-size:clamp(56px,16vw,88px);font-weight:850;line-height:1;background:linear-gradient(transparent 60%,var(--hl) 60%)}
+.review{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:10px}
+.review li{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tag{font-size:13px;font-weight:700}.tag.ok{color:var(--ok)}.tag.bad{color:var(--bad)}
+.hist{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px}
+.hist button{width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:600;display:flex;justify-content:space-between;gap:10px}
+.hist span{color:var(--mut);font-weight:500;font-size:14px;flex:none}
+.hidden{display:none!important}
+footer{padding:22px 0 36px;color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Yükle, <mark>özetle</mark>, kendini test et</h1>
+  <p>PDF, PowerPoint, Word, Excel veya metin dosyanı seç. Önemli noktaları çıkarıp sana bir quiz hazırlarım. İnternet gerekmez.</p>
+</header>
+<main>
+<div id="drop" class="drop" tabindex="0" role="button" aria-label="Dosya seç">
+  <div>
+    <strong>Dosya seç</strong>
+    <span class="note">Dosyalar uygulamasından, iCloud'dan veya WhatsApp'tan kaydettiğin dosyalar</span>
+    <div class="types"><span>PDF</span><span>PPTX</span><span>DOCX</span><span>XLSX</span><span>XLS</span><span>CSV</span><span>ODT</span><span>TXT</span><span>HTML</span><span>RTF</span></div>
+  </div>
+</div>
+<input id="fi" type="file" multiple class="hidden">
+<ul id="files" class="files"></ul>
+<div class="bar"><button id="go" class="hl" disabled>Özet çıkar</button><span id="cnt" class="note"></span></div>
+
+<div id="histBox" class="hidden">
+  <h3>Son çalıştıkların</h3>
+  <ul id="hist" class="hist"></ul>
+</div>
+
+<section id="sumSec" class="hidden">
+  <h2 id="sTitle">Özet</h2>
+  <p id="sLead" class="lead"></p>
+  <h3 style="margin-bottom:12px">Önemli noktalar</h3>
+  <ol id="sPts" class="pts"></ol>
+  <div class="terms"><h3>Anahtar kavramlar</h3><dl id="sTerms"></dl></div>
+  <div class="grid3">
+    <label>Soru sayısı<select id="qN"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></label>
+    <label>Zorluk<select id="qD"><option value="kolay">Kolay</option><option value="orta" selected>Orta</option><option value="zor">Zor</option></select></label>
+    <label>Soru tipi<select id="qT"><option value="karisik" selected>Karışık</option><option value="coktan">Çoktan seçmeli</option><option value="dy">Doğru / Yanlış</option></select></label>
+  </div>
+  <div class="bar"><button id="mkQ">Quiz başlat</button><button id="cpS" class="alt">Özeti kopyala</button></div>
+</section>
+
+<section id="qSec" class="hidden">
+  <h2>Quiz</h2>
+  <div id="qStat"></div>
+  <div id="qBox" class="hidden">
+    <div class="note" id="qNum"></div>
+    <div class="prog"><i id="qProg" style="width:0"></i></div>
+    <span class="kind" id="qKind"></span>
+    <p class="q" id="qText"></p>
+    <div class="opts" id="qOpts"></div>
+    <div id="qExp" class="exp hidden"></div>
+    <div class="bar"><button id="qNext" class="hidden">Sonraki soru</button></div>
+  </div>
+  <div id="qRes" class="hidden">
+    <div class="score"><span class="big" id="rPct"></span><span id="rTxt" style="font-size:17px;font-weight:600"></span></div>
+    <div class="bar">
+      <button id="rWrong" class="hl">Yanlışları tekrar çöz</button>
+      <button id="rNew">Yeni sorular</button>
+      <button id="rSum" class="alt">Özete dön</button>
+    </div>
+    <ul class="review" id="rList"></ul>
+  </div>
+</section>
+</main>
+</div>
+<footer><div class="wrap">Dosyalar sadece bu telefonda işlenir, hiçbir yere gönderilmez. Eski .doc ve .ppt dosyalarını önce .docx veya .pptx olarak kaydet. Taranmış (fotoğraf) PDF'lerde yazı okunamaz.</div></footer>
+
+<script src="engine.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LIBS={pdf:['libs/pdf.min.js','libs/pdf.worker.min.js'],zip:['libs/jszip.min.js'],xlsx:['libs/xlsx.full.min.js']};
+const loaded={};
+const loadScript=u=>loaded[u]||(loaded[u]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>{delete loaded[u];no(new Error('Okuyucu yüklenemedi'))};document.head.appendChild(s)}));
+const need=async k=>{for(const u of LIBS[k])await loadScript(u)};
+let files=[],summary=null,quiz=[],cur=[],answers=[],qi=0,docName='';
+
+/* ---------- dosya okuma ---------- */
+const ext=n=>(n.split('.').pop()||'').toLowerCase();
+const dec=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(m,n)=>String.fromCharCode(+n)).replace(/&amp;/g,'&');
+const paras=(xml,p,t)=>(xml.match(new RegExp(`<${p}[ >][\\s\\S]*?</${p}>`,'g'))||[]).map(x=>dec((x.match(new RegExp(`<${t}(?: [^>]*)?>([^<]*)</${t}>`,'g'))||[]).map(y=>y.replace(/<[^>]+>/g,'')).join(''))).filter(Boolean);
+async function readPptx(buf){
+  await need('zip');const z=await JSZip.loadAsync(buf);
+  const num=p=>+(p.match(/(\d+)\.xml$/)||[0,0])[1];
+  const sl=Object.keys(z.files).filter(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a,b)=>num(a)-num(b));
+  const out=[];
+  for(const p of sl){
+    // slayt başlığını ayrı satıra, maddeleri ayrı cümlelere koy
+    const ps=paras(await z.file(p).async('string'),'a:p','a:t').map((t,i)=>i===0?t:(/[.!?:]$/.test(t)?t:t+'.'));
+    let s=`--- Slayt ${num(p)} ---\n`+ps.join('\n');
+    const n=z.file(`ppt/notesSlides/notesSlide${num(p)}.xml`);
+    if(n){const nt=paras(await n.async('string'),'a:p','a:t').filter(t=>!/^\d+$/.test(t)).join(' ');if(nt)s+='\n'+nt}
+    out.push(s);
+  }
+  return out.join('\n\n');
+}
+async function readDocx(buf){
+  await need('zip');const z=await JSZip.loadAsync(buf);const f=z.file('word/document.xml');if(!f)throw new Error('Word içeriği bulunamadı');
+  return paras(await f.async('string'),'w:p','w:t').join('\n');
+}
+async function readOdf(buf){
+  await need('zip');const z=await JSZip.loadAsync(buf);const f=z.file('content.xml');if(!f)throw new Error('İçerik bulunamadı');
+  const x=await f.async('string');
+  return (x.match(/<text:(p|h)[ >][\s\S]*?<\/text:(p|h)>/g)||[]).map(p=>dec(p.replace(/<text:s[^>]*\/>/g,' ').replace(/<[^>]+>/g,''))).filter(Boolean).join('\n');
+}
+async function readSheet(buf){
+  await need('xlsx');const wb=XLSX.read(buf,{type:'array'});
+  // her satırı "Başlık: değer" cümlesine çevir ki özetlenebilsin
+  return wb.SheetNames.map(n=>{
+    const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,blankrows:false,raw:false}).filter(r=>r.some(c=>String(c??'').trim()));
+    if(!rows.length)return '';
+    const head=rows[0].map(c=>String(c??'').trim());
+    const body=rows.slice(1).map(r=>{const parts=r.map((c,i)=>String(c??'').trim()?(head[i]?head[i]+': ':'')+String(c).trim():'').filter(Boolean);return parts.join(', ')+'.'});
+    return `${n}\n`+(body.length?body.join('\n'):head.join(', ')+'.');
+  }).join('\n\n');
+}
+async function readPdf(buf,item){
+  await need('pdf');
+  pdfjsLib.GlobalWorkerOptions.workerSrc=LIBS.pdf[1];
+  const doc=await pdfjsLib.getDocument({data:buf,isEvalSupported:false}).promise;const out=[];
+  for(let i=1;i<=doc.numPages;i++){
+    item.st=`Okunuyor: sayfa ${i}/${doc.numPages}`;draw();
+    const c=await (await doc.getPage(i)).getTextContent();
+    let line='',txt='',lastY=null;
+    for(const it of c.items){const y=it.transform[5];if(lastY!==null&&Math.abs(y-lastY)>2){txt+=line+'\n';line=''}line+=it.str;lastY=y}
+    txt+=line;out.push(`--- Sayfa ${i} ---\n`+txt.trim());
+  }
+  const t=out.join('\n\n');
+  if(t.replace(/--- Sayfa \d+ ---|\s/g,'').length<30*Math.min(doc.numPages,3))throw new Error('Bu PDF taranmış görünüyor, içinde okunabilir yazı yok');
+  return t;
+}
+async function readAny(f,item){
+  const e=ext(f.name);
+  if(e==='doc'||e==='ppt')throw new Error('Eski biçim: önce .docx/.pptx olarak kaydet');
+  if(['jpg','jpeg','png','heic','webp','gif'].includes(e))throw new Error('Fotoğraflardaki yazı internetsiz okunamıyor');
+  const buf=await f.arrayBuffer();
+  if(e==='pdf')return readPdf(buf,item);
+  if(['pptx','ppsx','potx'].includes(e))return readPptx(buf);
+  if(['docx','dotx','docm'].includes(e))return readDocx(buf);
+  if(['xlsx','xlsm','xls','xlsb','ods','csv','tsv','numbers'].includes(e))return readSheet(buf);
+  if(e==='odt'||e==='odp')return readOdf(buf);
+  if(e==='pages'||e==='key')throw new Error('Pages/Keynote dosyasını önce Word veya PDF olarak dışa aktar');
+  let t=new TextDecoder('utf-8').decode(buf);
+  if((t.match(/\uFFFD|\u0000/g)||[]).length>t.length*0.02)throw new Error('Bu dosya türü okunamadı');
+  if(['html','htm','xml'].includes(e)){const d=new DOMParser().parseFromString(t,'text/html');d.querySelectorAll('script,style').forEach(n=>n.remove());t=d.body.innerText||d.body.textContent}
+  if(e==='rtf')t=t.replace(/\\par[d]?/g,'\n').replace(/\{\\\*[^{}]*\}|\\[a-z]+-?\d* ?|[{}]/gi,'');
+  return t;
+}
+function draw(){
+  $('files').innerHTML=files.map((f,i)=>`<li><span class="nm">${esc(f.name)}</span><span class="st ${f.err?'err':''}">${esc(f.err||f.st||(f.text!=null?`${f.text.length.toLocaleString('tr-TR')} karakter okundu`:''))}</span><button class="alt" data-rm="${i}">Kaldır</button></li>`).join('');
+  const ok=files.filter(f=>f.text),busy=files.some(f=>f.text==null&&!f.err);
+  $('go').disabled=!ok.length||busy;
+  $('cnt').textContent=ok.length?`${ok.length} dosya hazır`:'';
+}
+async function add(list){
+  for(const f of list){
+    const item={name:f.name,st:'Okunuyor...',text:null};files.push(item);draw();
+    try{const t=(await readAny(f,item)).replace(/\n{3,}/g,'\n\n').trim();if(t.length<40)throw new Error('Dosyada yeterli metin bulunamadı');item.text=t;item.st=''}
+    catch(e){item.err=e.message||'Okunamadı'}
+    draw();
+  }
+}
+const drop=$('drop'),fi=$('fi');
+drop.onclick=()=>fi.click();
+drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click()}};
+fi.onchange=()=>{add([...fi.files]);fi.value=''};
+['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>add([...e.dataTransfer.files]));
+$('files').onclick=e=>{const i=e.target.dataset.rm;if(i!=null){files.splice(+i,1);draw()}};
+
+/* ---------- geçmiş ---------- */
+const HK='ozetquiz.gecmis.v1';
+const getH=()=>{try{return JSON.parse(localStorage.getItem(HK))||[]}catch(e){return[]}};
+function saveH(name,text){
+  let h=getH().filter(x=>x.name!==name);h.unshift({name,text:text.slice(0,400000),at:Date.now(),best:null});
+  for(let n=6;n>0;n--){try{localStorage.setItem(HK,JSON.stringify(h.slice(0,n)));break}catch(e){}}
+  drawH();
+}
+function setBest(p){const h=getH();const x=h.find(x=>x.name===docName);if(x){x.best=Math.max(x.best??0,p);try{localStorage.setItem(HK,JSON.stringify(h))}catch(e){}}drawH()}
+function drawH(){
+  const h=getH();$('histBox').classList.toggle('hidden',!h.length);
+  $('hist').innerHTML=h.map((x,i)=>`<li><button data-h="${i}"><span style="color:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px">${esc(x.name)}</span><span>${x.best!=null?'En iyi %'+x.best:new Date(x.at).toLocaleDateString('tr-TR')}</span></button></li>`).join('');
+}
+$('hist').onclick=e=>{const b=e.target.closest('[data-h]');if(!b)return;const x=getH()[+b.dataset.h];if(x)run(x.name,x.text,false)};
+
+/* ---------- özet ---------- */
+function corpus(){return files.filter(f=>f.text).map(f=>`===== ${f.name} =====\n${f.text}`).join('\n\n')}
+function run(name,text,save){
+  docName=name;$('sumSec').classList.remove('hidden');$('qSec').classList.add('hidden');
+  try{
+    summary=Engine.summarize(text);
+    if(save)saveH(name,text);
+    $('sTitle').textContent=summary.baslik;
+    $('sLead').textContent=summary.genel_bakis;
+    $('sPts').innerHTML=summary.onemli_noktalar.map(p=>`<li>${p.baslik?`<small>${esc(p.baslik)}</small>`:''}${esc(p.aciklama)}</li>`).join('');
+    $('sTerms').innerHTML=summary.anahtar_kavramlar.map(t=>`<div><dt>${esc(t.terim)}</dt><dd>${esc(t.tanim)}</dd></div>`).join('');
+  }catch(e){$('sTitle').textContent='Özet çıkarılamadı';$('sLead').textContent=e.message;$('sPts').innerHTML='';$('sTerms').innerHTML='';summary=null}
+  $('mkQ').disabled=!summary;
+  $('sumSec').scrollIntoView({behavior:'smooth'});
+}
+$('go').onclick=()=>{const ok=files.filter(f=>f.text);run(ok.map(f=>f.name).join(' + '),corpus(),true)};
+$('cpS').onclick=async()=>{
+  if(!summary)return;
+  const t=`${summary.baslik}\n\n${summary.genel_bakis}\n\nÖnemli noktalar:\n`+summary.onemli_noktalar.map((p,i)=>`${i+1}. ${p.aciklama}`).join('\n')+`\n\nAnahtar kavramlar:\n`+summary.anahtar_kavramlar.map(k=>`- ${k.terim}: ${k.tanim}`).join('\n');
+  try{await navigator.clipboard.writeText(t);$('cpS').textContent='Kopyalandı'}catch(e){$('cpS').textContent='Kopyalanamadı'}
+  setTimeout(()=>$('cpS').textContent='Özeti kopyala',1800);
+};
+
+/* ---------- quiz ---------- */
+function makeQuiz(){
+  if(!summary)return;
+  $('qSec').classList.remove('hidden');$('qRes').classList.add('hidden');$('qStat').innerHTML='';
+  quiz=Engine.build(summary,{n:+$('qN').value,zorluk:$('qD').value,tip:$('qT').value,seed:Date.now()%2147483646+1});
+  if(!quiz.length){$('qBox').classList.add('hidden');$('qStat').innerHTML='<div class="err-box">Bu metinden soru üretilemedi. Daha uzun bir dosya dene.</div>';return}
+  if(quiz.length<+$('qN').value)$('qStat').innerHTML=`<p class="note">Metin kısa olduğu için ${quiz.length} soru üretilebildi.</p>`;
+  start(quiz);$('qSec').scrollIntoView({behavior:'smooth'});
+}
+$('mkQ').onclick=makeQuiz;$('rNew').onclick=makeQuiz;
+$('rSum').onclick=()=>$('sumSec').scrollIntoView({behavior:'smooth'});
+function start(list){cur=list;answers=[];qi=0;$('qRes').classList.add('hidden');$('qBox').classList.remove('hidden');show()}
+function show(){
+  const q=cur[qi];
+  $('qNum').textContent=`Soru ${qi+1} / ${cur.length}`;
+  $('qProg').style.width=(qi/cur.length*100)+'%';
+  $('qKind').textContent=q.tur;
+  $('qText').textContent=q.soru;
+  $('qOpts').innerHTML=q.secenekler.map((o,i)=>`<button class="opt" data-i="${i}"><b>${'ABCDEF'[i]}</b><span>${esc(o)}</span></button>`).join('');
+  $('qExp').classList.add('hidden');$('qNext').classList.add('hidden');
+}
+$('qOpts').onclick=e=>{
+  const b=e.target.closest('.opt');if(!b||b.disabled)return;
+  const q=cur[qi],i=+b.dataset.i;answers[qi]=i;
+  [...$('qOpts').children].forEach((x,j)=>{x.disabled=true;if(j===q.dogru)x.classList.add('ok');else if(j===i)x.classList.add('bad')});
+  $('qExp').innerHTML=`<strong>${i===q.dogru?'Doğru!':'Yanlış.'}</strong> ${esc(q.aciklama)}`;
+  $('qExp').classList.remove('hidden');
+  $('qNext').textContent=qi+1<cur.length?'Sonraki soru':'Sonucu gör';
+  $('qNext').classList.remove('hidden');
+  $('qNext').scrollIntoView({behavior:'smooth',block:'nearest'});
+};
+$('qNext').onclick=()=>{qi++;if(qi<cur.length){show();$('qSec').scrollIntoView({behavior:'smooth'})}else result()};
+function result(){
+  $('qBox').classList.add('hidden');$('qRes').classList.remove('hidden');
+  const ok=cur.filter((q,i)=>answers[i]===q.dogru).length,pct=Math.round(ok/cur.length*100);
+  if(cur===quiz)setBest(pct);
+  $('rPct').textContent='%'+pct;
+  $('rTxt').textContent=`${cur.length} sorudan ${ok} doğru. `+(pct>=85?'Harikasın, konuya hakimsin!':pct>=60?'İyi gidiyor, yanlışlara bir göz at.':'Özete tekrar bakıp yanlışları yeniden çöz.');
+  $('rWrong').classList.toggle('hidden',ok===cur.length);
+  $('rList').innerHTML=cur.map((q,i)=>{const r=answers[i]===q.dogru;return `<li><div class="tag ${r?'ok':'bad'}">${i+1}. ${r?'Doğru':'Yanlış'}</div><div style="font-weight:600;margin:4px 0;white-space:pre-line">${esc(q.soru)}</div><div class="note">Doğru cevap: ${esc(q.secenekler[q.dogru])}${r?'':' · Senin cevabın: '+esc(q.secenekler[answers[i]])}</div></li>`}).join('');
+  $('qSec').scrollIntoView({behavior:'smooth'});
+}
+$('rWrong').onclick=()=>start(cur.filter((q,i)=>answers[i]!==q.dogru));
+drawH();draw();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
