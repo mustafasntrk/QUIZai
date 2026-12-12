@@ -85,3 +85,9 @@ select p.id, p.username, p.is_admin, p.blocked, p.created_at,
   count(s.id)::int as session_count
 from public.profiles p left join public.sessions s on s.user_id = p.id
 group by p.id;
+
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.profiles, public.sessions, public.events to authenticated;
+grant select on public.member_stats to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on function public.is_admin() to authenticated;
