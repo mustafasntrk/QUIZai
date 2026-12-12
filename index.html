@@ -305,7 +305,7 @@ footer{padding:8px 4px 40px;color:rgba(255,255,255,.7);font-size:13px}
     <div id="vBarBox"><div class="vprog"><i id="vBar"></i></div><p class="note" id="vStat" style="margin:8px 0 0"></p></div>
   </div>
   <div class="bar"><button id="vSpeak" class="hidden">Sesli izle</button><button id="vSave" class="hidden">Videoyu kaydet / paylaş</button><button id="vAgain" class="alt hidden">Yeniden oluştur</button></div>
-  <p class="note hidden" id="vTip">Sesli anlatım uygulamada oynatılırken okunur; video dosyasının kendisi sessizdir. Sesli bir video dosyası için: Denetim Merkezi'nden Ekran Kaydı'nı başlat, sonra "Sesli izle"ye bas.</p>
+  <p class="note hidden" id="vTip">Sesli anlatım uygulamada oynatılırken okunur; video dosyasının kendisi sessizdir. Sesli bir video dosyası için: Denetim Merkezi'nden Ekran Kaydı'nı başlat, sonra "Sesli izle"ye bas. Daha doğal bir ses için iPhone/iPad'de: Ayarlar › Erişilebilirlik › Seslendirilen İçerik › Sesler › Türkçe › Yelda (Geliştirilmiş) sesini indirip seç.</p>
   <a id="vDl" class="hidden" download="ozet-video.mp4">indir</a>
 </section>
 
@@ -1077,9 +1077,21 @@ function speakable(t){
     .replace(/\b(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\.\s/g,(m,r)=>{const o=ordTR(ROM[r]);return o?o.charAt(0).toLocaleUpperCase('tr')+o.slice(1)+' ':m})
     .replace(/(^|\s)(?<!yüzde\s)(\d{1,2})\.\s(?=[a-zçğıöşüA-ZÇĞİÖŞÜ])/g,(m,a,n)=>{const o=ordTR(+n);return o?a+o+' ':m})
     .replace(/\s*\(([^)]*)\)\s*/g,', $1, ').replace(/\s+[-–—]\s+|(?<=\p{L})[-–—](?=\s)/gu,', ').replace(/\s*→\s*/g,', yani ').replace(/\s*=\s*/g,', eşittir ').replace(/\s*\+\s*/g,' artı ').replace(/[•▪●○*_#|~^<>…]+/g,' ').replace(/\s*,\s*(,\s*)+/g,', ').replace(/,\s*([.!?])/g,'$1').replace(/^\s*,\s*|\s*,\s*$/g,'').replace(/\s+/g,' ').trim()}
-function sayOne(text,rate){return new Promise(res=>{
-  const t=speakable(text);if(!t||!/[\p{L}\d]/u.test(t))return res();
-  const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';const v=trVoice();if(v)u.voice=v;u.rate=rate||0.92;u.pitch=1.05;
+/* Latince/İngilizce terimleri Türkçe tıp okunuşuyla seslendir: Cranium → Kranium, Thorax → Toraks, vertebrae → vertebre */
+const TRCH=/[çğıöşüÇĞİÖŞÜâîû]/;
+const LAT_END=/(us|um|is|ae|ium|alis|aris|ica|ior|ix|ex|ux|osa|ata|ana|ina|ea|ia|es|ii|i)$/i;
+function latinWord(w,force){
+  if(TRCH.test(w)||w.length<3||/^[A-ZÇĞİÖŞÜ]{2,}$/.test(w))return w;
+  const lw=w.toLowerCase();
+  if(!(force||/ph|th|ae|oe|qu|x|w|[^aeiou]y[^aeiou]/.test(lw)||/c/.test(lw)&&LAT_END.test(lw)&&lw.length>4||/^c[aou][a-z]*[aeiou]$/.test(lw)&&lw.length>4))return w;
+  let r=lw.replace(/sch/g,'sk').replace(/ph/g,'f').replace(/th/g,'t').replace(/rh/g,'r').replace(/ae|oe/g,'e').replace(/qu/g,'kv').replace(/x/g,'ks').replace(/w/g,'v')
+    .replace(/j(?=[aeiou])/g,'y').replace(/y(?![aeiou])/g,'i').replace(/tio(?=n?$)/g,'syo').replace(/sc(?=[eiy])/g,'s').replace(/c(?=[eiy])/g,'s').replace(/c/g,'k');
+  return /^[A-ZÇĞİÖŞÜ]/.test(w)?r.charAt(0).toLocaleUpperCase('tr')+r.slice(1):r;
+}
+const latinize=(t,force)=>String(t).replace(/[A-Za-z]+/g,w=>latinWord(w,force));
+function sayOne(text,rate,force){return new Promise(res=>{
+  const t=speakable(latinize(String(text).replace(/\bmd\./gi,'madde'),force));if(!t||!/[\p{L}\d]/u.test(t))return res();
+  const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';const v=trVoice();if(v)u.voice=v;u.rate=rate||1;u.pitch=1;
   let done=false;const fin=()=>{if(!done){done=true;clearTimeout(to);res()}};
   const to=setTimeout(fin,(t.length*0.12+3)*1000);u.onstart=()=>{window.__ttsStarted=true};u.onend=fin;u.onerror=e=>{window.__ttsErr=e&&e.error;fin()};
   (window.__utts=window.__utts||[]).push(u);if(window.__utts.length>20)window.__utts.shift(); // Safari: konuşma bitmeden silinmesin
@@ -1100,11 +1112,19 @@ function sayUnits(text){
   }
   return out;
 }
+/* akıcı okuma: birimleri birkaç uzun ifadede birleştir; terim ile anlamı arasında nokta (kısa, doğal duraklama) */
+function sayChunks(text){
+  const end=x=>/[.!?]$/.test(x)?x:x+'.';
+  const parts=sayUnits(text).map(u=>u.term?{t:latinize(u.term,true).replace(/[.:]$/,'')+'. '+end(u.def.trim().replace(/^./,c=>c.toLocaleUpperCase('tr'))),term:true}:{t:end(u.text)});
+  const out=[];let cur='',kind=null;
+  for(const p of parts){const k=p.term?'t':'x';if(cur&&(k!==kind||(cur+' '+p.t).length>(k==='t'?150:210))){out.push({t:cur,k:kind});cur=''}cur=cur?cur+' '+p.t:p.t;kind=k}
+  if(cur)out.push({t:cur,k:kind});
+  return out;
+}
 async function say(text,run){
-  for(const u of sayUnits(text)){
+  for(const c of sayChunks(text)){
     if(run!==undefined&&run!==vRun)return;
-    if(u.term){await sayOne(u.term,0.88);if(run!==undefined&&run!==vRun)return;await wait(380);await sayOne(u.def,0.92);await wait(650)}
-    else{await sayOne(u.text,0.94);await wait(420)}
+    await sayOne(c.t,c.k==='t'?0.95:1);await wait(c.k==='t'?200:120);
   }
 }
 let speaking=false;
@@ -1121,7 +1141,7 @@ async function speakVideo(){
   const loop=()=>{if(run!==vRun)return;const now=performance.now(),lt=(now-cur.st)/1000;const est=Math.max(2,sayText(V.S[cur.i]).length*.075);
     const p=(cur.i+Math.min(1,lt/est))/V.S.length;drawV(V,(now-t0)/1000,{i:cur.i,lt,p});$('vBar').style.width=(p*100)+'%';requestAnimationFrame(loop)};
   requestAnimationFrame(loop);
-  for(let i=0;i<V.S.length&&run===vRun;i++){cur={i,st:performance.now()};await say(sayText(V.S[i]),run);if(run!==vRun)break;{const el=performance.now()-cur.st;if(V.S[i].k==='img'&&el<2500)await new Promise(r=>setTimeout(r,2500-el))}await new Promise(r=>setTimeout(r,450))}
+  for(let i=0;i<V.S.length&&run===vRun;i++){cur={i,st:performance.now()};await say(sayText(V.S[i]),run);if(run!==vRun)break;{const el=performance.now()-cur.st;if(V.S[i].k==='img'&&el<2500)await new Promise(r=>setTimeout(r,2500-el))}await new Promise(r=>setTimeout(r,250))}
   if(run===vRun)vRun++;
   speaking=false;$('vSpeak').textContent='Sesli izle';$('mkV').disabled=false;$('vAgain').disabled=false;$('vSave').disabled=false;
   $('vStat').textContent='';
