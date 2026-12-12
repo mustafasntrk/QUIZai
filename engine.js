@@ -289,13 +289,15 @@
     const h0 = (FT.match(/^## (.{2,120})$/m) || [])[1];
     if (A.sents.length < 2) throw new Error('Dosyada özetlenecek kadar metin bulunamadı');
     const isShortPair = s => s.pair && s.pair.def.length <= 70;
-    const prose = A.sents.filter(s => !isShortPair(s));
+    // neredeyse aynı cümleleri bir kez al
+    const kept = [];
+    const prose = A.sents.filter(s => !isShortPair(s)).filter(s => { if (s.stems.size >= 3 && kept.some(k => jacc(k, s.stems) >= 0.8)) return false; kept.push(s.stems); return true; });
     // kısa terim-anlam çiftleri: bölüm bölüm, hiçbirini atlamadan listele
     const groups = []; let g = null;
     A.sents.filter(isShortPair).forEach(s => {
       const same = g && g.heading === s.heading && g.items.find(x => low(x.term) === low(s.pair.term));
       if (same) { if (!low(same.def).includes(low(s.pair.def))) same.def += '; ' + s.pair.def; return; }
-      if (!g || g.heading !== s.heading || g.items.length >= 8) { g = { heading: s.heading, idx: s.idx, slide: s.slide, items: [] }; groups.push(g); } g.items.push({ ...s.pair }); });
+      if (!g || g.heading !== s.heading || g.items.length >= 8) { if (groups.length >= 30) return; g = { heading: s.heading, idx: s.idx, slide: s.slide, items: [] }; groups.push(g); } g.items.push({ ...s.pair }); });
     const top = [...selectCovering(prose).map(s => ({ idx: s.idx, slayt: s.slide || 0, baslik: s.heading || '', aciklama: s.text })),
       ...groups.map(x => ({ idx: x.idx, slayt: x.slide || 0, baslik: x.heading || '', aciklama: x.items.map(p => p.term + ': ' + p.def).join(' · '), liste: x.items }))].sort((a, b) => a.idx - b.idx);
     const heads = []; for (const s of A.sents) if (s.heading && !heads.includes(s.heading)) heads.push(s.heading);
@@ -312,7 +314,8 @@
       return { terim: /^[a-zçğıöşü]/.test(t.word) ? cap(t.word) : t.word, tanim: def ? def.text : '' };
     });
     const firstH = A.sents.find(s => s.heading);
-    const title = h0 && !/^--- Slayt /m.test(FT) ? [h0.trim()] : firstH ? [firstH.heading] : null;
+    const s1 = (FT.match(/^--- Slayt 1 ---\n## (.{2,120})$/m) || [])[1];
+    const title = s1 ? [s1.trim()] : h0 && !/^--- Slayt /m.test(FT) ? [h0.trim()] : firstH ? [firstH.heading] : null;
     return {
       baslik: title ? title[0] : (A.terms[0] ? cap(A.terms[0].word) + ' özeti' : 'Özet'),
       genel_bakis: overview,

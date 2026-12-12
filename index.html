@@ -15,6 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <script>try{var T=localStorage.getItem('quizai.tema');if(T)document.documentElement.dataset.theme=T}catch(e){}</script>
 <style>
+#sumSec,#sPts,#sLead,.mini,#fSec,#qSec{overflow-wrap:anywhere;word-break:break-word}
 :root{--blue:#2563eb;--purple:#7c3aed;--grad:linear-gradient(135deg,#2563eb,#7c3aed);--card:#ffffff;--ink:#141631;--mut:#5b6080;--line:#e6e7f2;--soft:#f3f2fd;--ok:#0f8a4b;--okbg:#e5f7ed;--bad:#d1293d;--badbg:#fde8eb}
 :root[data-theme=dark]{--card:#151832;--ink:#eef0ff;--mut:#a3a8cc;--line:#2a2f55;--soft:#1d2145;--ok:#4fd18b;--okbg:#10301f;--bad:#ff7b8a;--badbg:#3a1520;color-scheme:dark}
 :root[data-theme=light]{color-scheme:light}
@@ -400,18 +401,23 @@ function pptxShapes(xml){
 async function readPptx(buf,item){
   await need('zip');const z=await JSZip.loadAsync(buf);
   const num=p=>+(p.match(/(\d+)\.xml$/)||[0,0])[1];
-  const sl=Object.keys(z.files).filter(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a,b)=>num(a)-num(b));
-  const slides=[];
+  // slayt sırası dosya adından değil sunumdaki sıradan (PowerPoint'te taşınan slaytlar)
+  let sl=[];const pf=z.file('ppt/presentation.xml');
+  if(pf){const px=await pf.async('string'),PR=await rels(z,'ppt/_rels/presentation.xml.rels');
+    sl=(px.match(/<p:sldId\b[^>]*>/g)||[]).map(t=>PR.get(attr(t,'r:id'))).filter(Boolean).map(t=>resolvePath('ppt/presentation.xml',t)).filter(p=>z.file(p))}
+  if(!sl.length)sl=Object.keys(z.files).filter(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a,b)=>num(a)-num(b));
+  const slides=[];let no=0;
   for(const p of sl){
-    const xml=await z.file(p).async('string');
+    const xml=await z.file(p).async('string');no++;
+    if(/<p:sld\b[^>]*\bshow="0"/.test(xml))continue; // gizli slayt
     const shapes=pptxShapes(xml);
-    const n=z.file(`ppt/notesSlides/notesSlide${num(p)}.xml`);
+    const R=await rels(z,p.replace(/slides\/(slide\d+\.xml)$/,'slides/_rels/$1.rels'));const m0=(item.media||[]).length;
+    const nt=[...R.values()].find(t=>/notesSlide\d+\.xml$/.test(t));const n=nt&&z.file(resolvePath(p,nt));
     const notes=n?paras(await n.async('string'),'a:p','a:t').filter(t=>!/^\d+$/.test(t)).join(' '):'';
-    const sd={n:num(p),shapes,notes};slides.push(sd);
+    const sd={n:no,shapes,notes};slides.push(sd);
     // bu slayttaki resim ve videolar
     const title=Engine.slideTitle(sd);
-    const R=await rels(z,p.replace(/slides\/(slide\d+\.xml)$/,'slides/_rels/$1.rels'));const m0=(item.media||[]).length;
-    const cap=`Slayt ${num(p)}`+(title?' · '+title:'');
+    const cap=`Slayt ${no}`+(title?' · '+title:'');
     for(const pic of xml.match(/<p:pic>[\s\S]*?<\/p:pic>/g)||[]){
       const alt=attr(pic,'descr');
       const vid=(pic.match(/<p14:media[^>]*r:embed="([^"]+)"/)||pic.match(/<a:videoFile[^>]*r:link="([^"]+)"/)||[])[1];
@@ -421,7 +427,7 @@ async function readPptx(buf,item){
       const crop=sr&&(g('l')||g('t')||g('r')||g('b'))?{l:g('l'),t:g('t'),r:g('r'),b:g('b')}:null;
       const id=vid||img;if(id&&R.has(id))await addMedia(z,resolvePath(p,R.get(id)),cap,alt,item,(rot||crop)&&!vid?{rot,crop}:null);
     }
-    (item.media||[]).slice(m0).forEach(m=>m.slide=num(p));
+    (item.media||[]).slice(m0).forEach(m=>m.slide=no);
   }
   const txt=Engine.slidesToText(slides);
   // görseli, slaytın özetteki başlığına bağla; künye slaytlarının görsellerini at
@@ -497,11 +503,13 @@ async function readOdf(buf,item,e){
   }
   return out.join('\n');
 }
-async function readSheet(buf){
+async function readSheet(buf,csvName){
   await need('xlsx');const wb=XLSX.read(buf,{type:'array'});
   return wb.SheetNames.map(n=>{
     const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,blankrows:false,raw:false}).map(r=>r.map(c=>String(c??'').replace(/\s+/g,' ').trim())).filter(r=>r.some(Boolean));
     if(!rows.length)return '';
+    if(csvName)n=csvName;
+    if(rows.length>400)rows.length=400; // çok büyük veri tabloları
     // iki sütunlu sayfa = terim/anlam listesi
     const two=rows.filter(r=>r.filter(Boolean).length===2).length;
     if(two>=rows.length*.6)return `## ${n}\n`+rows.map(r=>r.filter(Boolean).join('\t')).join('\n');
@@ -512,6 +520,17 @@ async function readSheet(buf){
       return parts.join(', ')+'.'});
     return `## ${n}\n`+(body.length?body.join('\n'):head.filter(Boolean).join(', ')+'.');
   }).join('\n\n');
+}
+function rtfText(b){
+  let t='';for(const x of b)t+=String.fromCharCode(x); // ham bayt
+  const cp=(t.match(/\\ansicpg(\d+)/)||[])[1]||'1254';let dec1;try{dec1=new TextDecoder('windows-'+cp)}catch(e){dec1=new TextDecoder('windows-1254')}
+  // başlık tabloları (yazı tipi, renk, stil) ve gizli gruplar
+  for(const g of ['fonttbl','colortbl','stylesheet','info','listtable','listoverridetable','generator','pict','header','footer']){let i;while((i=t.indexOf('{\\'+g))>=0){let d=0,j=i;for(;j<t.length;j++){if(t[j]==='\\'){j++;continue}if(t[j]==='{')d++;else if(t[j]==='}'&&--d===0)break}t=t.slice(0,i)+t.slice(j+1)}}
+  t=t.replace(/\{\\\*[^{}]*\}/g,'');
+  t=t.replace(/\\'([0-9a-f]{2})/gi,(m,h)=>dec1.decode(new Uint8Array([parseInt(h,16)])))
+     .replace(/\\u(-?\d+)\??/g,(m,n)=>String.fromCharCode((+n+65536)%65536))
+     .replace(/\\(par|line|row)\b ?/g,'\n').replace(/\\(tab|cell)\b ?/g,'\t').replace(/\\[a-z]+-?\d* ?/gi,'').replace(/\\([{}\\])/g,'$1').replace(/[{}]/g,'');
+  return t.replace(/\t+\n/g,'\n');
 }
 function htmlText(t){
   const d=new DOMParser().parseFromString(t,'text/html');d.querySelectorAll('script,style,noscript,nav,footer').forEach(n=>n.remove());
@@ -588,10 +607,12 @@ async function readPdf(buf,item){
   }
   if(pages.reduce((a,p)=>a+p.lines.reduce((b,l)=>b+l.t.replace(/\s/g,'').length,0),0)<30*Math.min(doc.numPages,3))throw new Error('Bu PDF taranmış görünüyor, içinde okunabilir yazı yok');
   // her sayfada tekrar eden üst/alt bilgi satırlarını ve sayfa numaralarını at
+  const sz0=new Map();pages.forEach(p=>p.lines.forEach(l=>{const k=Math.round(l.h*2)/2;sz0.set(k,(sz0.get(k)||0)+l.t.length)}));
+  const bodySz=[...sz0].sort((a,b)=>b[1]-a[1])[0]?.[0]||10;
   const key=t=>t.replace(/\d+/g,'#').replace(/\s+/g,' ').toLowerCase();
   const edge=(p,l)=>l.y>p.h*.9||l.y<p.h*.1;
   const cnt=new Map();pages.forEach(p=>{const seen=new Set();p.lines.forEach(l=>{if(edge(p,l)){const k=key(l.t);if(!seen.has(k)){seen.add(k);cnt.set(k,(cnt.get(k)||0)+1)}}})});
-  pages.forEach(p=>p.lines=p.lines.filter(l=>!(edge(p,l)&&(/^[#\s\/\-–.|sayfapage]*$/i.test(key(l.t))||pages.length>=3&&cnt.get(key(l.t))>=Math.max(2,pages.length*.5)))));
+  pages.forEach(p=>p.lines=p.lines.filter(l=>!(edge(p,l)&&l.h<=bodySz*1.08&&(/^[#\s\/\-–.|sayfapage]*$/i.test(key(l.t))||pages.length>=3&&cnt.get(key(l.t))>=Math.max(2,pages.length*.5)))));
   // tekrar eden görseller (logo, arka plan) atılır
   const hc=new Map();imgs.forEach(m=>hc.set(m.hash,(hc.get(m.hash)||new Set()).add(m.page)));
   const keep=imgs.filter((m,k)=>hc.get(m.hash).size<Math.max(3,pages.length*.5)&&!(m.cover>.9&&hc.get(m.hash).size>1)&&imgs.findIndex(x=>x.hash===m.hash)===k).slice(0,40);
@@ -631,7 +652,7 @@ async function readAny(f,item){
   if(e==='pdf')return readPdf(buf,item);
   if(['pptx','ppsx','potx'].includes(e))return readPptx(buf,item);
   if(['docx','dotx','docm'].includes(e))return readDocx(buf,item);
-  if(['xlsx','xlsm','xls','xlsb','ods','csv','tsv','numbers'].includes(e))return readSheet(buf);
+  if(['xlsx','xlsm','xls','xlsb','ods','csv','tsv','numbers'].includes(e))return readSheet(buf,['csv','tsv'].includes(e)?f.name.replace(/\.[^.]+$/,''):null);
   if(['odt','odp','ott','otp'].includes(e))return readOdf(buf,item,e==='odp'||e==='otp'?'odp':'odt');
   if(e==='pages'||e==='key')throw new Error('Pages/Keynote dosyasını önce Word veya PDF olarak dışa aktar');
   let t=new TextDecoder('utf-8').decode(buf);
@@ -641,7 +662,7 @@ async function readAny(f,item){
   if(['html','htm','xhtml','mht'].includes(e)||e==='xml'&&/<html/i.test(t))t=htmlText(t);
   else if(e==='xml')t=t.replace(/<[^>]+>/g,'\n');
   else if(['md','markdown'].includes(e))t=mdText(t);
-  if(e==='rtf')t=t.replace(/\\par[d]?/g,'\n').replace(/\{\\\*[^{}]*\}|\\[a-z]+-?\d* ?|[{}]/gi,'');
+  if(e==='rtf')t=rtfText(new Uint8Array(buf));
   return t;
 }
 function draw(){
@@ -654,7 +675,7 @@ async function add(list){
   for(const f of list){
     const item={name:f.name,st:'Okunuyor...',text:null};files.push(item);draw();
     try{const t=(await readAny(f,item)).replace(/\n{3,}/g,'\n\n').trim();if(t.length<40)throw new Error('Dosyada yeterli metin bulunamadı');item.text=t;item.st=''}
-    catch(e){item.err=e.message||'Okunamadı'}
+    catch(e){const m=String(e&&e.message||'');item.err=/password/i.test(m)||e&&e.name==='PasswordException'?'Bu PDF şifreli. Şifresini kaldırıp tekrar yükle':/central directory|zip|Invalid PDF|PDF structure|bad XRef|FormatError|Corrupted/i.test(m)?'Dosya bozuk ya da uzantısı yanlış, açılamadı':/[ğüşıöçĞÜŞİÖÇ]/.test(m)?m:'Bu dosya okunamadı'}
     draw();
   }
 }
@@ -1095,8 +1116,8 @@ function speakable(t){
     .replace(/\bvb\./gi,'ve benzeri').replace(/\bvs\./gi,'vesaire').replace(/\börn\./gi,'örneğin').replace(/\bbkz\./gi,'bakınız')
     .replace(/\bDr\./g,'Doktor').replace(/\bProf\./g,'Profesör').replace(/\bDoç\./g,'Doçent')
     .replace(/\b(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\.\s/g,(m,r)=>{const o=ordTR(ROM[r]);return o?o.charAt(0).toLocaleUpperCase('tr')+o.slice(1)+' ':m})
-    .replace(/(^|\s)(?<!yüzde\s)(\d{1,2})\.\s(?=[a-zçğıöşüA-ZÇĞİÖŞÜ])/g,(m,a,n)=>{const o=ordTR(+n);return o?a+o+' ':m})
-    .replace(/\s*\(([^)]*)\)\s*/g,', $1, ').replace(/\s+[-–—]\s+|(?<=\p{L})[-–—](?=\s)/gu,', ').replace(/\s*→\s*/g,', yani ').replace(/\s*=\s*/g,', eşittir ').replace(/\s*\+\s*/g,' artı ').replace(/[•▪●○*_#|~^<>…]+/g,' ').replace(/\s*,\s*(,\s*)+/g,', ').replace(/,\s*([.!?])/g,'$1').replace(/^\s*,\s*|\s*,\s*$/g,'').replace(/\s+/g,' ').trim()}
+    .replace(/(^|\s)(\d{1,2})\.\s(?=[a-zçğıöşüA-ZÇĞİÖŞÜ])/g,(m,a,n,off,str)=>{if(/yüzde$/.test(str.slice(0,off)))return m;const o=ordTR(+n);return o?a+o+' ':m})
+    .replace(/\s*\(([^)]*)\)\s*/g,', $1, ').replace(/\s+[-–—]\s+/g,', ').replace(/(\p{L})[-–—](?=\s)/gu,'$1, ').replace(/\s*→\s*/g,', yani ').replace(/\s*=\s*/g,', eşittir ').replace(/\s*\+\s*/g,' artı ').replace(/[•▪●○*_#|~^<>…]+/g,' ').replace(/\s*,\s*(,\s*)+/g,', ').replace(/,\s*([.!?])/g,'$1').replace(/^\s*,\s*|\s*,\s*$/g,'').replace(/\s+/g,' ').trim()}
 /* Latince/İngilizce terimleri Türkçe tıp okunuşuyla seslendir: Cranium → Kranium, Thorax → Toraks, vertebrae → vertebre */
 const TRCH=/[çğıöşüÇĞİÖŞÜâîû]/;
 const LAT_END=/(us|um|is|ae|ium|alis|aris|ale|ali|ica|ior|ix|ex|ux|osa|ata|ana|ina|ea|ia|es|ii|i|as|ula|put)$/i;
@@ -1125,7 +1146,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function sayUnits(text){
   const out=[];
   for(const part of String(text).split(/\n+|\s+·\s+|\s*;\s+(?=[A-ZÇĞİÖŞÜ])/)){
-    for(let seg of part.split(/(?<=[^\d\s][.!?]|%\s?\d+(?:[.,]\d+)?\.)\s+(?=["“(]?[A-ZÇĞİÖŞÜ0-9])/)){
+    for(let seg of part.replace(/([^\d\s][.!?]|%\s?\d+(?:[.,]\d+)?\.)\s+(?=["“(]?[A-ZÇĞİÖŞÜ0-9])/g,'$1\u0001').split('\u0001')){
       seg=seg.trim();if(!seg)continue;
       const m=seg.match(/^([^:=→–—]{1,48}?)\s*(?:\s[-–—]\s?|[-–—]\s|–|—|:|=|→)\s*(\S.*)$/)||seg.match(/^([A-ZÇĞİÖŞÜa-zçğıöşü][^\s\-:]{2,24})-([a-zçğıöşü].*)$/);
       if(m&&m[1].trim().split(/\s+/).length<=5&&!/^\d+$/.test(m[1].trim()))out.push({term:m[1].trim(),def:m[2].replace(/;\s*/g,', ')});
