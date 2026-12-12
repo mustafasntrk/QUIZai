@@ -705,7 +705,17 @@ function placeMedia(){
     if(k<0){const fb=Math.floor(m.slide/10000);for(let i=0;i<P.length;i++)if(P[i].slayt&&P[i].slayt<m.slide&&Math.floor(P[i].slayt/10000)===fb)k=i}
     if(k<0)k=P.findIndex(p=>p.slayt>m.slide);
     if(k<0)continue;
-    if(P[k].baslik){m.heading=P[k].baslik;m.slide=0}else m._at=k}
+    if(P[k].baslik){m.heading=P[k].baslik;if(!P[k].slayt)m.slide=0}else m._at=k}
+}
+// her slaytın görselleri, o slaytın yazısının hemen üstünde (aynı başlık içinde)
+function mediaPlan(P,byHead){
+  const done=new Set(),before=new Map(),after=new Map();
+  const lastIdx=new Map();P.forEach((p,i)=>{if(p.baslik)lastIdx.set(p.baslik,i)});
+  P.forEach((p,i)=>{const list=(p.baslik&&byHead.get(p.baslik))||[];
+    const take=list.filter(m=>!done.has(m)&&(!m.slide||!p.slayt||m.slide<=p.slayt));take.forEach(m=>done.add(m));if(take.length)before.set(i,take);
+    const end=i===P.length-1||P[i+1].baslik!==p.baslik;
+    if(end){const rest=list.filter(m=>!done.has(m)&&(lastIdx.get(p.baslik)===i||m.slide&&p.slayt&&Math.floor(m.slide/10000)===Math.floor(p.slayt/10000)&&m.slide<(P[i+1]&&P[i+1].slayt||1e12)));rest.forEach(m=>done.add(m));if(rest.length)after.set(i,rest)}});
+  return{before,after};
 }
 function pointsHtml(){
   // kural: her başlıkta önce görsel(ler), hemen altında o başlığın yazıları
@@ -718,15 +728,16 @@ function pointsHtml(){
   const at=new Map();curMedia.filter(m=>m._at!=null&&m.kind!=='unsup').forEach(m=>{if(!at.has(m._at))at.set(m._at,[]);at.get(m._at).push(m)});
   curMedia._inline=new Set([...[...byHead.values()].flat(),...orph.flatMap(o=>o.list),...[...at.values()].flat()]);
   const grpSlide=i=>{let k=i,m=1e9;while(k<P.length&&P[k].baslik===P[i].baslik){if(P[k].slayt)m=Math.min(m,P[k].slayt);k++}return m};
-  let h='',oi=0;
+  let h='',oi=0;const MP=mediaPlan(P,byHead);
   P.forEach((p,i)=>{const first=i===0||P[i-1].baslik!==p.baslik;
     if(first){const gs=grpSlide(i);while(oi<orph.length&&orph[oi].sl<gs){h+=figHtml(orph[oi].list,orph[oi].hd);oi++}}
-    const f=first&&p.baslik?byHead.get(p.baslik)||[]:[];
-    if(f.length)h+=figHtml(f,p.baslik);
+    const f=MP.before.get(i)||[];
+    if(f.length)h+=figHtml(f,first&&p.baslik?p.baslik:'');
     if(at.has(i))h+=figHtml(at.get(i),'');
     const lab=first&&p.baslik&&!f.length;
     const body=p.liste?`<dl class="mini">${p.liste.map(x=>`<div><dt>${esc(x.term)}</dt><dd>${esc(x.def)}</dd></div>`).join('')}</dl>`:esc(p.aciklama);
-    h+=`<li><div>${lab?`<small>${esc(p.baslik)}</small>`:''}${body}</div></li>`});
+    h+=`<li><div>${lab?`<small>${esc(p.baslik)}</small>`:''}${body}</div></li>`;
+    if(MP.after.has(i))h+=figHtml(MP.after.get(i),'')});
   while(oi<orph.length){h+=figHtml(orph[oi].list,orph[oi].hd);oi++}
   return h;
 }
@@ -916,20 +927,22 @@ function vSlides(){
   const atM=new Map();curMedia.filter(m=>isImg(m)&&m._at!=null).forEach(m=>{if(!atM.has(m._at))atM.set(m._at,[]);atM.get(m._at).push(m)});
   const og=new Map();curMedia.filter(m=>isImg(m)&&!m.flat&&m.heading&&m.slide&&!heads.has(m.heading)).forEach(m=>{if(!og.has(m.heading))og.set(m.heading,[]);og.get(m.heading).push(m)});
   const orph=[...og].map(([hd,list])=>({hd,list,sl:list[0].slide})).sort((a,b)=>a.sl-b.sl);
-  const used=new Set();const addImgs=(list,hd)=>{list.forEach(m=>used.add(m));for(let i=0;i<list.length;i+=4){const g=list.slice(i,i+4);S.push({k:'img',ims:g.map(vImg),t:g.length===1?(g[0].caption||''):'',lab:(hd||g[0].alt||'Dosyadan görsel')+(i?' (devam)':'')})}};
+  const used=new Set();const addImgs=(list,hd,rep)=>{list.forEach(m=>used.add(m));for(let i=0;i<list.length;i+=4){const g=list.slice(i,i+4);S.push({k:'img',rep:!!(rep||i),ims:g.map(vImg),t:g.length===1?(g[0].caption||''):'',lab:hd||g[0].alt||'Dosyadan görsel'})}};
   const grpSlide=i=>{let k=i,m=1e9;while(k<P.length&&P[k].baslik===P[i].baslik){if(P[k].slayt)m=Math.min(m,P[k].slayt);k++}return m};
-  const seen=new Set();let n=0,oi=0;
+  const seen=new Set();let n=0,oi=0;const MP=mediaPlan(P,byHead);
   P.forEach((p,i)=>{const first=i===0||P[i-1].baslik!==p.baslik;
-    if(first){const gs=grpSlide(i);while(oi<orph.length&&orph[oi].sl<gs){addImgs(orph[oi].list,orph[oi].hd);oi++}
-      if(p.baslik&&byHead.has(p.baslik))addImgs(byHead.get(p.baslik),p.baslik)}
+    if(first){const gs=grpSlide(i);while(oi<orph.length&&orph[oi].sl<gs){addImgs(orph[oi].list,orph[oi].hd);oi++}}
+    if(MP.before.has(i))addImgs(MP.before.get(i),p.baslik,!first);
     if(atM.has(i))addImgs(atM.get(i),'');
     if(p.liste&&p.liste.length){p.liste.forEach(x=>seen.add(String(x.term).toLowerCase()));S.push(...termCards(p.liste.map(x=>({terim:x.term,tanim:x.def})),p.baslik))}
-    else addText(p.aciklama,p.baslik,++n)});
+    else addText(p.aciklama,p.baslik,++n);
+    if(MP.after.has(i))addImgs(MP.after.get(i),p.baslik,true)});
   while(oi<orph.length){addImgs(orph[oi].list,orph[oi].hd);oi++}
-  const rest=summary.anahtar_kavramlar.filter(t=>t.tanim&&!seen.has(String(t.terim).toLowerCase()));
+  const said=P.map(p=>p.aciklama.toLocaleLowerCase('tr')).join(' ');const rest=summary.anahtar_kavramlar.filter(t=>t.tanim&&!seen.has(String(t.terim).toLowerCase())&&!said.includes(String(t.terim).toLocaleLowerCase('tr')));
   if(rest.length)S.push(...termCards(rest));
   addImgs(curMedia.filter(m=>isImg(m)&&!used.has(m)).slice(0,16),'Dosyadan görseller');
   S.push({k:'end'});
+  {let last=null;for(const x of S){if(x.k==='point'||x.k==='text'||x.k==='terms'){const L=String(x.lab||'').replace(/ \(devam\)$/,'');x.same=L===last;last=L}else if(x.k==='img'){if(!x.rep)last=x.lab}}}
   let at=0;for(const s of S){const len=s.k==='terms'?s.items.reduce((a,x)=>a+x.terim.length+x.dl.join(' ').length,0):(s.t||'').length;s.d=Math.max(s.k==='title'||s.k==='end'?3.2:3.5,2+len*.065);s.at=at;at+=s.d}
   return{S,total:at};
 }
@@ -1051,9 +1064,9 @@ async function makeVideo(){
 function sayText(s){
   if(s.k==='title')return `${summary.baslik}. Çalışma özeti.`;
   if(s.k==='text')return /\(devam\)$/.test(s.lab)?s.t:`Genel bakış. ${s.t}`;
-  if(s.k==='point')return /\(devam\)$/.test(s.lab)?s.t:`${s.lab?s.lab+'.':s.n+'. nokta.'}\n${s.t}`;
-  if(s.k==='img')return /\(devam\)$/.test(s.lab)?'':(s.ims&&s.ims.length>1?'Görseller':'Görsel')+(s.lab&&!/^Dosyadan/.test(s.lab)?': '+s.lab+'.':'.');
-  if(s.k==='terms')return (/\(devam\)$/.test(s.lab)?'':s.lab+'.\n')+s.items.map(x=>`${x.tl.join(' ').replace(/ \(devam\)$/,'')}: ${x.dl.join(' ')}`).join('\n');
+  if(s.k==='point')return s.same||/\(devam\)$/.test(s.lab)?s.t:`${s.lab?s.lab+'.':s.n+'. nokta.'}\n${s.t}`;
+  if(s.k==='img')return s.rep?'':(s.ims&&s.ims.length>1?'Görseller':'Görsel')+(s.lab&&!/^Dosyadan/.test(s.lab)?': '+s.lab+'.':'.');
+  if(s.k==='terms')return (s.same||/\(devam\)$/.test(s.lab)?'':s.lab+'.\n')+s.items.map(x=>`${x.tl.join(' ').replace(/ \(devam\)$/,'')}: ${x.dl.join(' ')}`).join('\n');
   return 'Şimdi quiz zamanı! Uygulamada soruları çöz, kendini test et.';
 }
 const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
@@ -1072,6 +1085,7 @@ function speakable(t){
   return String(t)
     .replace(/\bM\.?\s?Ö\.?(?=\s|$)/g,'milattan önce').replace(/\bM\.?\s?S\.?(?=\s|$)/g,'milattan sonra')
     .replace(/%\s?(\d+([.,]\d+)?)/g,'yüzde $1')
+    .replace(/(\d+)\s?[-–]\s?(\d+)(?![.,]?\d)/g,'$1 ile $2')
     .replace(/\bvb\./gi,'ve benzeri').replace(/\bvs\./gi,'vesaire').replace(/\börn\./gi,'örneğin').replace(/\bbkz\./gi,'bakınız')
     .replace(/\bDr\./g,'Doktor').replace(/\bProf\./g,'Profesör').replace(/\bDoç\./g,'Doçent')
     .replace(/\b(XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\.\s/g,(m,r)=>{const o=ordTR(ROM[r]);return o?o.charAt(0).toLocaleUpperCase('tr')+o.slice(1)+' ':m})
@@ -1079,16 +1093,18 @@ function speakable(t){
     .replace(/\s*\(([^)]*)\)\s*/g,', $1, ').replace(/\s+[-–—]\s+|(?<=\p{L})[-–—](?=\s)/gu,', ').replace(/\s*→\s*/g,', yani ').replace(/\s*=\s*/g,', eşittir ').replace(/\s*\+\s*/g,' artı ').replace(/[•▪●○*_#|~^<>…]+/g,' ').replace(/\s*,\s*(,\s*)+/g,', ').replace(/,\s*([.!?])/g,'$1').replace(/^\s*,\s*|\s*,\s*$/g,'').replace(/\s+/g,' ').trim()}
 /* Latince/İngilizce terimleri Türkçe tıp okunuşuyla seslendir: Cranium → Kranium, Thorax → Toraks, vertebrae → vertebre */
 const TRCH=/[çğıöşüÇĞİÖŞÜâîû]/;
-const LAT_END=/(us|um|is|ae|ium|alis|aris|ica|ior|ix|ex|ux|osa|ata|ana|ina|ea|ia|es|ii|i)$/i;
+const LAT_END=/(us|um|is|ae|ium|alis|aris|ale|ali|ica|ior|ix|ex|ux|osa|ata|ana|ina|ea|ia|es|ii|i|as|ula|put)$/i;
 function latinWord(w,force){
   if(TRCH.test(w)||w.length<3||/^[A-ZÇĞİÖŞÜ]{2,}$/.test(w))return w;
   const lw=w.toLowerCase();
-  if(!(force||/ph|th|ae|oe|qu|x|w|[^aeiou]y[^aeiou]/.test(lw)||/c/.test(lw)&&LAT_END.test(lw)&&lw.length>4||/^c[aou][a-z]*[aeiou]$/.test(lw)&&lw.length>4))return w;
-  let r=lw.replace(/sch/g,'sk').replace(/ph/g,'f').replace(/th/g,'t').replace(/rh/g,'r').replace(/ae|oe/g,'e').replace(/qu/g,'kv').replace(/x/g,'ks').replace(/w/g,'v')
+  if(lw==='quiz')return 'kuiz';
+  if(/^(ith|feth|meth|seth|isth)/.test(lw))return w; // Türkçe: ithal, fethetmek
+  if(!(/ph|th|ae|oe|qu|x|w|[^aeiou]y[^aeiou]/.test(lw)||/c[^aeiouy]/.test(lw)&&!/^(icra|ecdat|secde|hicri|hicr)/.test(lw)||/c/.test(lw)&&LAT_END.test(lw)&&lw.length>4||/^c[aou][a-z]*[aeiou]$/.test(lw)&&lw.length>4))return w;
+  let r=lw.replace(/sch(?=[wlmn])/g,'ş').replace(/sch/g,'sk').replace(/ph/g,'f').replace(/ch/g,'k').replace(/th/g,'t').replace(/rh/g,'r').replace(/ae|oe/g,'e').replace(/qu/g,'kv').replace(/x/g,'ks').replace(/w/g,'v')
     .replace(/j(?=[aeiou])/g,'y').replace(/y(?![aeiou])/g,'i').replace(/tio(?=n?$)/g,'syo').replace(/sc(?=[eiy])/g,'s').replace(/c(?=[eiy])/g,'s').replace(/c/g,'k');
   return /^[A-ZÇĞİÖŞÜ]/.test(w)?r.charAt(0).toLocaleUpperCase('tr')+r.slice(1):r;
 }
-const latinize=(t,force)=>String(t).replace(/[A-Za-z]+/g,w=>latinWord(w,force));
+const latinize=t=>String(t).replace(/[A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû]+/g,w=>latinWord(w));
 function sayOne(text,rate,force){return new Promise(res=>{
   const t=speakable(latinize(String(text).replace(/\bmd\./gi,'madde'),force));if(!t||!/[\p{L}\d]/u.test(t))return res();
   const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';const v=trVoice();if(v)u.voice=v;u.rate=rate||1;u.pitch=1;
@@ -1115,16 +1131,16 @@ function sayUnits(text){
 /* akıcı okuma: birimleri birkaç uzun ifadede birleştir; terim ile anlamı arasında nokta (kısa, doğal duraklama) */
 function sayChunks(text){
   const end=x=>/[.!?]$/.test(x)?x:x+'.';
-  const parts=sayUnits(text).map(u=>u.term?{t:latinize(u.term,true).replace(/[.:]$/,'')+'. '+end(u.def.trim().replace(/^./,c=>c.toLocaleUpperCase('tr'))),term:true}:{t:end(u.text)});
+  const parts=sayUnits(text).map(u=>u.term?{t:latinize(u.term).replace(/[.:]$/,'')+'. '+end(u.def.trim().replace(/^./,c=>c.toLocaleUpperCase('tr'))),term:true}:{t:end(u.text)});
   const out=[];let cur='',kind=null;
-  for(const p of parts){const k=p.term?'t':'x';if(cur&&(k!==kind||(cur+' '+p.t).length>(k==='t'?150:210))){out.push({t:cur,k:kind});cur=''}cur=cur?cur+' '+p.t:p.t;kind=k}
+  for(const p of parts){const k=p.term?'t':'x';if(cur&&(k!==kind||(cur+' '+p.t).length>(k==='t'?140:180))){out.push({t:cur,k:kind});cur=''}cur=cur?cur+' '+p.t:p.t;kind=k}
   if(cur)out.push({t:cur,k:kind});
   return out;
 }
 async function say(text,run){
   for(const c of sayChunks(text)){
     if(run!==undefined&&run!==vRun)return;
-    await sayOne(c.t,c.k==='t'?0.95:1);await wait(c.k==='t'?200:120);
+    await sayOne(c.t,1);await wait(c.k==='t'?200:120);
   }
 }
 let speaking=false;
@@ -1138,7 +1154,7 @@ async function speakVideo(){
   $('vStat').textContent='Sesli anlatım oynatılıyor...';window.__ttsStarted=false;window.__ttsErr=null;
   setTimeout(()=>{if(run===vRun&&!window.__ttsStarted)$('vStat').innerHTML='<b>Ses gelmiyor mu?</b> Cihazın sessiz modda olmadığından ve sesinin açık olduğundan emin ol (Denetim Merkezi). Sonra Ayarlar › Erişilebilirlik › Seslendirilen İçerik › Sesler › Türkçe\'den bir ses indir.'+(window.__ttsErr?' (Hata: '+window.__ttsErr+')':'')},3500);
   const t0=performance.now();let cur={i:0,st:t0};
-  const loop=()=>{if(run!==vRun)return;const now=performance.now(),lt=(now-cur.st)/1000;const est=Math.max(2,sayText(V.S[cur.i]).length*.075);
+  let lastDraw=0;const loop=()=>{if(run!==vRun)return;const now=performance.now();if(now-lastDraw<90&&(now-cur.st)>600){requestAnimationFrame(loop);return}lastDraw=now;const lt=(now-cur.st)/1000;const est=Math.max(2,sayText(V.S[cur.i]).length*.075);
     const p=(cur.i+Math.min(1,lt/est))/V.S.length;drawV(V,(now-t0)/1000,{i:cur.i,lt,p});$('vBar').style.width=(p*100)+'%';requestAnimationFrame(loop)};
   requestAnimationFrame(loop);
   for(let i=0;i<V.S.length&&run===vRun;i++){cur={i,st:performance.now()};await say(sayText(V.S[i]),run);if(run!==vRun)break;{const el=performance.now()-cur.st;if(V.S[i].k==='img'&&el<2500)await new Promise(r=>setTimeout(r,2500-el))}await new Promise(r=>setTimeout(r,250))}
