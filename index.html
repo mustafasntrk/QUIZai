@@ -583,7 +583,6 @@ function run(name,text,save,media){
     $('sTitle').textContent=summary.baslik;
     $('sLead').textContent=summary.genel_bakis;
     $('sPts').innerHTML=pointsHtml();
-    summary._imgs=curMedia.filter(m=>m.kind==='image').slice(0,4).map(m=>{const im=new Image();im.src=m.url;return{im,cap:m.caption,alt:m.alt}});
     drawMedia();
     $('sTerms').parentElement.classList.toggle('hidden',!!summary.sozluk||!summary.anahtar_kavramlar.length);
     $('sTerms').innerHTML=summary.anahtar_kavramlar.map(t=>`<div><dt>${esc(t.terim)}</dt><dd>${esc(t.tanim)}</dd></div>`).join('');
@@ -723,15 +722,56 @@ const vc=$('vCan'),vx=vc.getContext('2d'),W=720,H=1280;
 const FONT='-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif';
 function wrap(t,max,size,weight){vx.font=`${weight} ${size}px ${FONT}`;const ws=String(t).split(/\s+/);const ls=[];let l='';for(const w of ws){const x=l?l+' '+w:w;if(vx.measureText(x).width>max&&l){ls.push(l);l=w}else l=x}if(l)ls.push(l);return ls}
 function fit(t,max,maxH,big,small,weight,lh=1.28){for(let s=big;s>=small;s-=2){const ls=wrap(t,max,s,weight);if(ls.length*s*lh<=maxH)return{ls,s}}const s=small;let ls=wrap(t,max,s,weight);const n=Math.floor(maxH/(s*lh));if(ls.length>n){ls=ls.slice(0,n);ls[n-1]=ls[n-1].replace(/\s*\S*$/,'')+'…'}return{ls,s}}
+const vImgs=new Map();
+function vImg(m){let im=vImgs.get(m.url);if(!im){im=new Image();im.src=m.url;vImgs.set(m.url,im)}return im}
+/* uzun metni sığmayan yerden kesmeden sayfalara böl (cümle sınırlarında) */
+function vPages(t,max,maxH,size,weight,lh){
+  const cap=Math.max(1,Math.floor(maxH/(size*lh)));const sents=String(t).replace(/\s+/g,' ').trim().match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g)||[String(t)];
+  const out=[];let cur='';
+  const push=x=>{if(x.trim())out.push(x.trim())};
+  for(const se of sents){const tryT=cur?cur+' '+se.trim():se.trim();
+    if(wrap(tryT,max,size,weight).length<=cap){cur=tryT;continue}
+    push(cur);cur='';
+    const ls=wrap(se.trim(),max,size,weight);
+    if(ls.length<=cap){cur=se.trim();continue}
+    for(let i=0;i<ls.length;i+=cap){const part=ls.slice(i,i+cap).join(' ');if(i+cap<ls.length)push(part);else cur=part}}
+  push(cur);return out.length?out:[String(t)];
+}
+const V_TXT=(lab,isPt)=>{let y=300+(isPt?136:0);if(lab)y+=wrap(lab,W-120,30,700).slice(0,3).length*30*1.2+24;return{max:W-140,h:H-260-y}};
+function termCards(items,lab){
+  // kavram kartlarını sığdığı kadar aynı sayfaya koy, hiçbir tanımı kesme
+  const MW=W-140,top=300,bottom=H-190,gap=20,out=[];let pg=[],used=0;
+  const lay=it=>{const tl=wrap(it.terim,MW,38,800);let dl=wrap(it.tanim,MW,28,500);return{...it,tl,dl,h:24+tl.length*38*1.2+(dl.length?10+dl.length*28*1.32:0)+22}};
+  for(const raw of items){let it=lay(raw);const room=bottom-top;
+    if(it.h>room){const per=Math.max(1,Math.floor((room-24-it.tl.length*46-32)/(28*1.32)));for(let i=0;i<it.dl.length;i+=per){const c={...it,dl:it.dl.slice(i,i+per),tl:i?[it.tl[0]+' (devam)']:it.tl};c.h=24+c.tl.length*38*1.2+10+c.dl.length*28*1.32+22;if(pg.length){out.push(pg);pg=[];used=0}out.push([c])}continue}
+    if(used+it.h>room&&pg.length){out.push(pg);pg=[];used=0}
+    pg.push(it);used+=it.h+gap}
+  if(pg.length)out.push(pg);
+  return out.map((p,j)=>({k:'terms',lab:(lab||'Anahtar kavramlar')+(j?' (devam)':''),items:p}));
+}
 function vSlides(){
   const S=[{k:'title',t:summary.baslik}];
-  if(summary.genel_bakis)S.push({k:'text',lab:'Genel bakış',t:summary.genel_bakis});
-  const P=summary.onemli_noktalar.map((p,i)=>({...p,i,lead:i===0||summary.onemli_noktalar[i-1].baslik!==p.baslik}));const pick=[...P.filter(p=>p.lead),...P.filter(p=>!p.lead)].slice(0,12).sort((a,b)=>a.i-b.i);pick.forEach((p,j)=>S.push({k:'point',n:j+1,lab:p.baslik,t:p.aciklama}));
-  const ts=summary.anahtar_kavramlar.filter(t=>t.tanim);
-  for(let i=0;i<ts.length&&i<9;i+=3)S.push({k:'terms',items:ts.slice(i,i+3)});
-  (summary._imgs||[]).forEach(x=>S.push({k:'img',im:x.im,t:x.cap,lab:x.alt}));
+  const addText=(t,lab,n)=>{const isPt=n!=null;const g=V_TXT(lab,isPt);vPages(t,g.max,g.h,38,650,1.3).forEach((pt,j)=>S.push({k:isPt?'point':'text',n,lab:lab?(j?lab+' (devam)':lab):'',t:pt}))};
+  if(summary.genel_bakis)addText(summary.genel_bakis,'Genel bakış');
+  const P=summary.onemli_noktalar,heads=new Set(P.map(p=>p.baslik).filter(Boolean));
+  const isImg=m=>m.kind==='image'&&m.url;
+  const byHead=new Map();curMedia.filter(m=>isImg(m)&&m.heading&&heads.has(m.heading)).forEach(m=>{if(!byHead.has(m.heading))byHead.set(m.heading,[]);byHead.get(m.heading).push(m)});
+  const og=new Map();curMedia.filter(m=>isImg(m)&&m.heading&&m.slide&&!heads.has(m.heading)).forEach(m=>{if(!og.has(m.heading))og.set(m.heading,[]);og.get(m.heading).push(m)});
+  const orph=[...og].map(([hd,list])=>({hd,list,sl:list[0].slide})).sort((a,b)=>a.sl-b.sl);
+  const used=new Set();const addImgs=(list,hd)=>{list.forEach(m=>used.add(m));for(let i=0;i<list.length;i+=4){const g=list.slice(i,i+4);S.push({k:'img',ims:g.map(vImg),t:g.length===1?(g[0].caption||''):'',lab:(hd||g[0].alt||'Dosyadan görsel')+(i?' (devam)':'')})}};
+  const grpSlide=i=>{let k=i,m=1e9;while(k<P.length&&P[k].baslik===P[i].baslik){if(P[k].slayt)m=Math.min(m,P[k].slayt);k++}return m};
+  const seen=new Set();let n=0,oi=0;
+  P.forEach((p,i)=>{const first=i===0||P[i-1].baslik!==p.baslik;
+    if(first){const gs=grpSlide(i);while(oi<orph.length&&orph[oi].sl<gs){addImgs(orph[oi].list,orph[oi].hd);oi++}
+      if(p.baslik&&byHead.has(p.baslik))addImgs(byHead.get(p.baslik),p.baslik)}
+    if(p.liste&&p.liste.length){p.liste.forEach(x=>seen.add(String(x.term).toLowerCase()));S.push(...termCards(p.liste.map(x=>({terim:x.term,tanim:x.def})),p.baslik))}
+    else addText(p.aciklama,p.baslik,++n)});
+  while(oi<orph.length){addImgs(orph[oi].list,orph[oi].hd);oi++}
+  const rest=summary.anahtar_kavramlar.filter(t=>t.tanim&&!seen.has(String(t.terim).toLowerCase()));
+  if(rest.length)S.push(...termCards(rest));
+  addImgs(curMedia.filter(m=>isImg(m)&&!used.has(m)).slice(0,16),'Dosyadan görseller');
   S.push({k:'end'});
-  let at=0;for(const s of S){const len=s.k==='terms'?s.items.reduce((a,x)=>a+Math.min(x.tanim.length,150)+x.terim.length,0):(s.t||'').length;s.d=Math.min(10,Math.max(s.k==='title'||s.k==='end'?3.2:3.5,2.2+len*.05));s.at=at;at+=s.d}
+  let at=0;for(const s of S){const len=s.k==='terms'?s.items.reduce((a,x)=>a+x.terim.length+x.dl.join(' ').length,0):(s.t||'').length;s.d=Math.max(s.k==='title'||s.k==='end'?3.2:3.5,2+len*.065);s.at=at;at+=s.d}
   return{S,total:at};
 }
 function bg(T){
@@ -762,22 +802,23 @@ function drawV(V,t,o){
   }else if(s.k==='text'||s.k==='point'){
     let y=300;
     if(s.k==='point'){const g=vx.createLinearGradient(X,y,X+96,y+96);g.addColorStop(0,'#3b82f6');g.addColorStop(1,'#8b5cf6');vx.fillStyle=g;rr(X,y,96,96,26);vx.fill();vx.fillStyle='#fff';vx.font=`850 46px ${FONT}`;vx.textAlign='center';vx.fillText(String(s.n),X+48,y+64);vx.textAlign='left';y+=136}
-    if(s.lab){const f=fit(s.lab,MW,90,34,26,700,1.2);y=lines(f.ls,X,y,f.s,'#c4b5fd',700,1.2)+24}
+    if(s.lab){const ls=wrap(s.lab,MW,30,700).slice(0,3);y=lines(ls,X,y,30,'#c4b5fd',700,1.2)+24}
     vx.fillStyle='rgba(255,255,255,.1)';rr(X-20,y-10,MW+40,H-200-y,32);vx.fill();
-    const f=fit(s.t,MW-20,H-260-y,52,30,650,1.3);lines(f.ls,X+10,y+14,f.s,'#fff',650,1.3);
+    const f=fit(s.t,MW-20,H-260-y,52,34,650,1.3);lines(f.ls,X+10,y+14,f.s,'#fff',650,1.3);
   }else if(s.k==='terms'){
-    vx.fillStyle='#c4b5fd';vx.font=`700 34px ${FONT}`;vx.fillText('Anahtar kavramlar',X,250);
-    let y=300;const bh=(H-200-y)/3-24;
-    for(const it of s.items){vx.fillStyle='rgba(255,255,255,.1)';rr(X-20,y,MW+40,bh,28);vx.fill();
-      let yy=lines(wrap(it.terim,MW-20,40,800).slice(0,1),X+10,y+18,40,'#fff',800,1.2);
-      const d=it.tanim.length>160?it.tanim.slice(0,157).replace(/\s*\S*$/,'')+'…':it.tanim;
-      const f=fit(d,MW-20,bh-90,30,22,500,1.3);lines(f.ls,X+10,yy+12,f.s,'rgba(255,255,255,.82)',500,1.3);y+=bh+24}
+    {const f=fit(s.lab,MW,90,34,26,700,1.2);lines(f.ls,X,214,f.s,'#c4b5fd',700,1.2)}
+    let y=300;
+    for(const it of s.items){vx.fillStyle='rgba(255,255,255,.1)';rr(X-20,y,MW+40,it.h,28);vx.fill();
+      let yy=lines(it.tl,X+10,y+16,38,'#fff',800,1.2);
+      if(it.dl.length)lines(it.dl,X+10,yy+6,28,'rgba(255,255,255,.85)',500,1.32);y+=it.h+20}
   }else if(s.k==='img'){
-    vx.fillStyle='#c4b5fd';vx.font=`700 30px ${FONT}`;vx.fillText('Dosyadan görsel',X,250);
-    const im=s.im,bx=X-20,by=290,bw=MW+40,bh=680;vx.fillStyle='rgba(255,255,255,.1)';rr(bx,by,bw,bh,28);vx.fill();
-    if(im&&im.complete&&im.naturalWidth){const r=Math.min((bw-40)/im.naturalWidth,(bh-40)/im.naturalHeight);const w=im.naturalWidth*r,h=im.naturalHeight*r;
-      vx.save();rr(bx+20,by+20,bw-40,bh-40,18);vx.clip();vx.drawImage(im,bx+(bw-w)/2,by+(bh-h)/2,w,h);vx.restore()}
-    const f=fit(s.t+(s.lab?' · '+s.lab:''),MW,160,34,24,650,1.25);lines(f.ls,X,by+bh+30,f.s,'#fff',650,1.25);
+    {const f=fit(s.lab||'Dosyadan görsel',MW,80,32,24,700,1.2);lines(f.ls,X,200,f.s,'#c4b5fd',700,1.2)}
+    const bx=X-20,by=290,bw=MW+40,bh=s.t?680:H-200-290;vx.fillStyle='rgba(255,255,255,.1)';rr(bx,by,bw,bh,28);vx.fill();
+    const ims=s.ims||[],n=ims.length,cols=n>=3?2:1,rows=Math.ceil(n/cols),pad=20,cw=(bw-pad*(cols+1))/cols,ch=(bh-pad*(rows+1))/rows;
+    ims.forEach((im,j)=>{if(!(im&&im.complete&&im.naturalWidth))return;const cx=bx+pad+(j%cols)*(cw+pad),cy=by+pad+Math.floor(j/cols)*(ch+pad);
+      const r=Math.min(cw/im.naturalWidth,ch/im.naturalHeight);const w=im.naturalWidth*r,h=im.naturalHeight*r;
+      vx.save();rr(cx,cy,cw,ch,18);vx.clip();vx.drawImage(im,cx+(cw-w)/2,cy+(ch-h)/2,w,h);vx.restore()});
+    if(s.t){const f=fit(s.t,MW,160,34,24,650,1.25);lines(f.ls,X,by+bh+30,f.s,'#fff',650,1.25)}
   }else{
     const f=fit('Şimdi quiz zamanı!',MW,300,80,50,850,1.1);lines(f.ls,W/2,520,f.s,'#fff',850,1.1,true);
     vx.fillStyle='rgba(255,255,255,.78)';vx.font=`500 32px ${FONT}`;vx.textAlign='center';vx.fillText('Uygulamada soruları çöz, kendini test et.',W/2,760);vx.textAlign='left';
@@ -820,6 +861,7 @@ async function makeVideo(){
   if(window.speechSynthesis)speechSynthesis.cancel();$('vSave').classList.add('hidden');$('vAgain').classList.add('hidden');$('vSpeak').classList.add('hidden');$('mkV').disabled=true;
   $('vSec').scrollIntoView({behavior:'smooth'});
   const V=vSlides();const mime=pickMime();
+  await Promise.all(V.S.flatMap(x=>x.ims||[]).map(im=>im.decode?im.decode().catch(()=>{}):null));
   // önce hızlı yol
   try{const fb=await fastVideo(V,run);
     if(fb==='iptal')return;
@@ -849,10 +891,10 @@ async function makeVideo(){
 /* sesli anlatım: cihazın Türkçe sesiyle oynatırken okur */
 function sayText(s){
   if(s.k==='title')return `${summary.baslik}. Çalışma özeti.`;
-  if(s.k==='text')return `Genel bakış. ${s.t}`;
-  if(s.k==='point')return `${s.n}. ${s.lab?s.lab+'.':'nokta.'}\n${s.t}`;
-  if(s.k==='img')return `Dosyadan bir görsel. ${s.t}${s.lab?'. '+s.lab:''}`;
-  if(s.k==='terms')return 'Anahtar kavramlar.\n'+s.items.map(x=>`${x.terim}: ${x.tanim.length>160?x.tanim.slice(0,157).replace(/\s*\S*$/,''):x.tanim}`).join('\n');
+  if(s.k==='text')return /\(devam\)$/.test(s.lab)?s.t:`Genel bakış. ${s.t}`;
+  if(s.k==='point')return /\(devam\)$/.test(s.lab)?s.t:`${s.lab?s.lab+'.':s.n+'. nokta.'}\n${s.t}`;
+  if(s.k==='img')return /\(devam\)$/.test(s.lab)?'':(s.ims&&s.ims.length>1?'Görseller':'Görsel')+(s.lab&&!/^Dosyadan/.test(s.lab)?': '+s.lab+'.':'.');
+  if(s.k==='terms')return (/\(devam\)$/.test(s.lab)?'':s.lab+'.\n')+s.items.map(x=>`${x.tl.join(' ').replace(/ \(devam\)$/,'')}: ${x.dl.join(' ')}`).join('\n');
   return 'Şimdi quiz zamanı! Uygulamada soruları çöz, kendini test et.';
 }
 const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
@@ -920,7 +962,7 @@ async function speakVideo(){
   const loop=()=>{if(run!==vRun)return;const now=performance.now(),lt=(now-cur.st)/1000;const est=Math.max(2,sayText(V.S[cur.i]).length*.075);
     const p=(cur.i+Math.min(1,lt/est))/V.S.length;drawV(V,(now-t0)/1000,{i:cur.i,lt,p});$('vBar').style.width=(p*100)+'%';requestAnimationFrame(loop)};
   requestAnimationFrame(loop);
-  for(let i=0;i<V.S.length&&run===vRun;i++){cur={i,st:performance.now()};await say(sayText(V.S[i]),run);if(run!==vRun)break;await new Promise(r=>setTimeout(r,450))}
+  for(let i=0;i<V.S.length&&run===vRun;i++){cur={i,st:performance.now()};await say(sayText(V.S[i]),run);if(run!==vRun)break;{const el=performance.now()-cur.st;if(V.S[i].k==='img'&&el<2500)await new Promise(r=>setTimeout(r,2500-el))}await new Promise(r=>setTimeout(r,450))}
   if(run===vRun)vRun++;
   speaking=false;$('vSpeak').textContent='Sesli izle';$('mkV').disabled=false;$('vAgain').disabled=false;$('vSave').disabled=false;
   $('vStat').textContent='';
