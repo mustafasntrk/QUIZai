@@ -798,7 +798,7 @@ async function fastVideo(V,run){
   let err=null;const enc=new VideoEncoder({output:(ch,meta)=>muxer.addVideoChunk(ch,meta),error:e=>{err=e}});
   enc.configure(cfg);
   // kare zamanları: geçişlerde sık, sabit kısımlarda seyrek
-  const T=[];for(const sl of V.S){const a=sl.at,b=sl.at+sl.d;for(let t=a;t<b-1e-6;){T.push(t);const lt=t-a,rest=b-t;t+=(lt<.5||rest<.4)?1/30:.25;if(t>b)t=b}}
+  const T=[];for(const sl of V.S){const a=sl.at,b=sl.at+sl.d;for(let t=a;t<b-1e-6;){T.push(t);const lt=t-a,rest=b-t;t+=(lt<.5||rest<.4)?1/24:.25;if(t>b)t=b}}
   T.push(V.total-.001);
   const t0=performance.now();
   for(let i=0;i<T.length;i++){
@@ -825,7 +825,8 @@ async function makeVideo(){
     if(fb==='iptal')return;
     if(fb){vBlob=fb;if(vUrl)URL.revokeObjectURL(vUrl);vUrl=URL.createObjectURL(vBlob);$('vDl').download='ozet-video.mp4';$('vDl').href=vUrl;
       $('vOut').src=vUrl;$('vOut').classList.remove('hidden');vc.classList.add('hidden');$('vBarBox').classList.add('hidden');$('vSave').classList.remove('hidden');$('vStat').textContent='';
-      $('vAgain').classList.remove('hidden');$('mkV').disabled=false;$('vSpeak').classList.toggle('hidden',!window.speechSynthesis);$('vTip').classList.toggle('hidden',!window.speechSynthesis);window.OQ&&OQ.log('video',{name:docName,hizli:true});return}
+      $('vStat').textContent=`Video ${Math.max(1,Math.round(window.__vidMs/1000))} saniyede hazırlandı.`;
+      $('vAgain').classList.remove('hidden');$('mkV').disabled=false;$('vSpeak').classList.toggle('hidden',!window.speechSynthesis);$('vTip').classList.toggle('hidden',!window.speechSynthesis);window.OQ&&OQ.log('video',{name:docName,hizli:true,sn:Math.round(window.__vidMs/1000)});return}
   }catch(e){console.warn('hızlı video olmadı, normal kayda geçiliyor',e)}
   if(run!==vRun)return;
   let rec=null,chunks=[];
@@ -840,7 +841,7 @@ async function makeVideo(){
     const ext=/mp4/.test(type)?'mp4':'webm';$('vDl').download='ozet-video.'+ext;$('vDl').href=vUrl;
     $('vOut').src=vUrl;$('vOut').classList.remove('hidden');vc.classList.add('hidden');$('vBarBox').classList.add('hidden');
     $('vSave').classList.remove('hidden');
-    $('vStat').textContent='';
+    $('vStat').textContent='Video hazırlandı (bu cihaz hızlı modu desteklemediği için normal hızda).';
   }else{$('vStat').textContent='Önizleme bitti. Bu tarayıcı video dosyası kaydetmeyi desteklemiyor.'}
   $('vAgain').classList.remove('hidden');$('mkV').disabled=false;if(run===vRun){$('vSpeak').classList.toggle('hidden',!window.speechSynthesis);$('vTip').classList.toggle('hidden',!window.speechSynthesis);window.OQ&&OQ.log('video',{name:docName})}
 }
@@ -854,7 +855,9 @@ function sayText(s){
   if(s.k==='terms')return 'Anahtar kavramlar.\n'+s.items.map(x=>`${x.terim}: ${x.tanim.length>160?x.tanim.slice(0,157).replace(/\s*\S*$/,''):x.tanim}`).join('\n');
   return 'Şimdi quiz zamanı! Uygulamada soruları çöz, kendini test et.';
 }
-function trVoice(){const vs=speechSynthesis.getVoices().filter(v=>/^tr(-|_|$)/i.test(v.lang));
+const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+function trVoice(){if(IOS)return null; // iPhone/iPad: listede görünen ama indirilmemiş sesler sessiz kalır, sistemin Türkçe sesini kullan
+  const vs=speechSynthesis.getVoices().filter(v=>/^tr(-|_|$)/i.test(v.lang));
   const FEM=/yelda|emel|filiz|seda|zeynep|google türkçe|google turkish|female|kadın/i,MALE=/tolga|ahmet|cem|male|erkek/i;
   const rank=v=>(FEM.test(v.name)?4:0)+(/premium|enhanced|natural|neural|geliştirilmiş/i.test(v.name)?2:0)+(v.localService?1:0)-(MALE.test(v.name)&&!/female/i.test(v.name)?10:0);
   return vs.sort((a,b)=>rank(b)-rank(a))[0]||null}
@@ -877,7 +880,7 @@ function sayOne(text,rate){return new Promise(res=>{
   const t=speakable(text);if(!t||!/[\p{L}\d]/u.test(t))return res();
   const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';const v=trVoice();if(v)u.voice=v;u.rate=rate||0.92;u.pitch=1.05;
   let done=false;const fin=()=>{if(!done){done=true;clearTimeout(to);res()}};
-  const to=setTimeout(fin,(t.length*0.12+3)*1000);u.onend=fin;u.onerror=e=>{window.__ttsErr=e&&e.error;fin()};
+  const to=setTimeout(fin,(t.length*0.12+3)*1000);u.onstart=()=>{window.__ttsStarted=true};u.onend=fin;u.onerror=e=>{window.__ttsErr=e&&e.error;fin()};
   (window.__utts=window.__utts||[]).push(u);if(window.__utts.length>20)window.__utts.shift(); // Safari: konuşma bitmeden silinmesin
   if(speechSynthesis.paused&&speechSynthesis.resume)speechSynthesis.resume();
   speechSynthesis.speak(u);
@@ -911,7 +914,8 @@ async function speakVideo(){
   const V=vSlides();
   $('vOut').pause&&$('vOut').pause();$('vOut').classList.add('hidden');vc.classList.remove('hidden');$('vBarBox').classList.remove('hidden');
   $('vSpeak').textContent='Durdur';$('mkV').disabled=true;$('vAgain').disabled=true;$('vSave').disabled=true;
-  $('vStat').textContent='Sesli anlatım oynatılıyor...';
+  $('vStat').textContent='Sesli anlatım oynatılıyor...';window.__ttsStarted=false;window.__ttsErr=null;
+  setTimeout(()=>{if(run===vRun&&!window.__ttsStarted)$('vStat').innerHTML='<b>Ses gelmiyor mu?</b> Cihazın sessiz modda olmadığından ve sesinin açık olduğundan emin ol (Denetim Merkezi). Sonra Ayarlar › Erişilebilirlik › Seslendirilen İçerik › Sesler › Türkçe\'den bir ses indir.'+(window.__ttsErr?' (Hata: '+window.__ttsErr+')':'')},3500);
   const t0=performance.now();let cur={i:0,st:t0};
   const loop=()=>{if(run!==vRun)return;const now=performance.now(),lt=(now-cur.st)/1000;const est=Math.max(2,sayText(V.S[cur.i]).length*.075);
     const p=(cur.i+Math.min(1,lt/est))/V.S.length;drawV(V,(now-t0)/1000,{i:cur.i,lt,p});$('vBar').style.width=(p*100)+'%';requestAnimationFrame(loop)};
