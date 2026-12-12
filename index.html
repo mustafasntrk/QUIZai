@@ -82,6 +82,15 @@ select{border:1px solid var(--line);background:var(--soft);color:var(--ink);padd
 .mini div:first-child{border-top:0}
 .mini dt{font-weight:700}
 .mini dd{margin:0;color:var(--mut)}
+.pts li.figs{display:block;counter-increment:none}.pts li.figs::before{content:none}
+.figh{display:block;color:var(--purple);font-weight:700;font-size:12px;margin:0 0 6px 44px}
+@media(max-width:420px){.figh{margin-left:0}}
+:root[data-theme=dark] .figh{color:#c4b5fd}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .figh{color:#c4b5fd}}
+.figrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;margin:0 0 4px 44px}
+.figrow figure{margin:0;background:var(--soft);border-radius:14px;overflow:hidden}
+.figrow img,.figrow video{display:block;width:100%;max-height:340px;object-fit:contain;background:#0d0f24;cursor:zoom-in}
+.figrow figcaption{padding:6px 10px;font-size:12.5px;color:var(--mut)}
+@media(max-width:420px){.figrow{margin-left:0}}
 .terms{margin-top:24px}
 .terms dl{margin:10px 0 0;display:grid;gap:8px}
 .terms div{background:var(--soft);border-radius:14px;padding:10px 14px}
@@ -345,15 +354,26 @@ const attr=(x,a)=>{const m=x.match(new RegExp(a+'="([^"]*)"'));return m?dec(m[1]
 async function rels(z,p){const m=new Map();const f=z.file(p);if(!f)return m;const x=await f.async('string');
   for(const r of x.match(/<Relationship\b[^>]*>/g)||[]){if(attr(r,'TargetMode')==='External')continue;const id=attr(r,'Id'),t=attr(r,'Target');if(id&&t)m.set(id,t)}return m}
 function resolvePath(base,t){if(t.startsWith('/'))return t.slice(1);const parts=base.split('/');parts.pop();for(const seg of t.split('/')){if(seg==='..')parts.pop();else if(seg&&seg!=='.')parts.push(seg)}return parts.join('/')}
-async function addMedia(z,path,caption,alt,item){
-  item.media=item.media||[];if(item.media.length>=30||item.media.some(m=>m.path===path))return;
+// slaytta kırpılmış/döndürülmüş resmi slayttaki haliyle çiz
+async function shapeImage(blob,o){
+  const bm=await createImageBitmap(blob);const W0=bm.width,H0=bm.height;
+  const c=o.crop||{l:0,t:0,r:0,b:0};const sx=W0*c.l,sy=H0*c.t,sw=Math.max(1,W0*(1-c.l-c.r)),sh=Math.max(1,H0*(1-c.t-c.b));
+  const sc=Math.min(1,1400/Math.max(sw,sh)),w=Math.round(sw*sc),h=Math.round(sh*sc);
+  const q=((Math.round((o.rot||0)/90)%4)+4)%4,cv=document.createElement('canvas');cv.width=q%2?h:w;cv.height=q%2?w:h;
+  const x=cv.getContext('2d');x.translate(cv.width/2,cv.height/2);x.rotate(q*Math.PI/2);x.drawImage(bm,sx,sy,sw,sh,-w/2,-h/2,w,h);bm.close&&bm.close();
+  return await new Promise(r=>cv.toBlob(r,'image/jpeg',.85))||blob;
+}
+async function addMedia(z,path,caption,alt,item,o){
+  const key=path+(o?JSON.stringify(o):'');
+  item.media=item.media||[];if(item.media.length>=40||item.media.some(m=>m.key===key))return;
   const e=ext(path),f=z.file(path);if(!f)return;const mime=MIME[e];
   if(!mime){if(/^(wmv|avi|mpg|mpeg|asf|mkv|flv)$/.test(e))item.media.push({kind:'unsup',caption,alt,path,name:path.split('/').pop()});return}
   const blob=new Blob([await f.async('uint8array')],{type:mime});
   if(mime.startsWith('image/')&&mime!=='image/svg+xml'){ // küçük simgeleri ve madde işaretlerini atla
     try{const bm=await createImageBitmap(blob);const w=bm.width,h=bm.height;bm.close&&bm.close();if(Math.max(w,h)<80||w*h<9000)return}catch(e){if(blob.size<3000)return}}
   if(/\.(png|jpe?g|gif|bmp|webp|emf|wmf)$/i.test(alt)||/^(picture|resim|image|görüntü)\s*\d*$/i.test(alt))alt='';
-  item.media.push({kind:mime.split('/')[0],url:URL.createObjectURL(blob),caption,alt,path});
+  let b=blob;if(o&&mime.startsWith('image/')&&mime!=='image/svg+xml'&&(o.rot||o.crop)){try{b=await shapeImage(blob,o)}catch(e){}}
+  item.media.push({kind:mime.split('/')[0],url:URL.createObjectURL(b),caption,alt,path,key});
 }
 // slayttaki her kutunun paragraflarını, yazı boyutunu ve konumunu çıkar
 function pptxShapes(xml){
@@ -385,16 +405,23 @@ async function readPptx(buf,item){
     const sd={n:num(p),shapes,notes};slides.push(sd);
     // bu slayttaki resim ve videolar
     const title=Engine.slideTitle(sd);
-    const R=await rels(z,p.replace(/slides\/(slide\d+\.xml)$/,'slides/_rels/$1.rels'));
+    const R=await rels(z,p.replace(/slides\/(slide\d+\.xml)$/,'slides/_rels/$1.rels'));const m0=(item.media||[]).length;
     const cap=`Slayt ${num(p)}`+(title?' · '+title:'');
     for(const pic of xml.match(/<p:pic>[\s\S]*?<\/p:pic>/g)||[]){
       const alt=attr(pic,'descr');
       const vid=(pic.match(/<p14:media[^>]*r:embed="([^"]+)"/)||pic.match(/<a:videoFile[^>]*r:link="([^"]+)"/)||[])[1];
       const img=(pic.match(/<a:blip[^>]*r:embed="([^"]+)"/)||[])[1];
-      const id=vid||img;if(id&&R.has(id))await addMedia(z,resolvePath(p,R.get(id)),cap,alt,item);
+      const rot=+((pic.match(/<a:xfrm\b[^>]*\brot="(-?\d+)"/)||[])[1]||0)/60000;
+      const sr=(pic.match(/<a:srcRect\b[^>]*\/?>/)||[''])[0],g=k=>Math.max(0,+((sr.match(new RegExp('\\b'+k+'="(-?\\d+)"'))||[])[1]||0)/100000);
+      const crop=sr&&(g('l')||g('t')||g('r')||g('b'))?{l:g('l'),t:g('t'),r:g('r'),b:g('b')}:null;
+      const id=vid||img;if(id&&R.has(id))await addMedia(z,resolvePath(p,R.get(id)),cap,alt,item,(rot||crop)&&!vid?{rot,crop}:null);
     }
+    (item.media||[]).slice(m0).forEach(m=>m.slide=num(p));
   }
-  return Engine.slidesToText(slides);
+  const txt=Engine.slidesToText(slides);
+  // görseli, slaytın özetteki başlığına bağla; künye slaytlarının görsellerini at
+  if(item.media)item.media=item.media.filter(m=>{const sd=slides.find(x=>x.n===m.slide);if(!sd||sd.heading===null)return false;m.heading=sd.heading;if(sd.heading)m.caption=`Slayt ${m.slide}`;return true});
+  return txt;
 }
 async function readDocx(buf,item){
   await need('zip');const z=await JSZip.loadAsync(buf);const f=z.file('word/document.xml');if(!f)throw new Error('Word içeriği bulunamadı');
@@ -405,7 +432,7 @@ async function readDocx(buf,item){
     if(/<w:pStyle w:val="[^"]*(Heading|Ba[sş]l[ıi]k|Title)[^"]*"/i.test(para)){const t=paras(para,'w:p','w:t').join(' ');if(t)head=t}
     for(const d of para.match(/<w:drawing>[\s\S]*?<\/w:drawing>/g)||[]){
       const id=(d.match(/<a:blip[^>]*r:embed="([^"]+)"/)||[])[1];if(!id||!R.has(id))continue;
-      n++;await addMedia(z,resolvePath('word/document.xml',R.get(id)),head||`Belgedeki görsel ${n}`,attr(d,'descr'),item);
+      n++;await addMedia(z,resolvePath('word/document.xml',R.get(id)),head||`Belgedeki görsel ${n}`,attr(d,'descr'),item);if(item.media&&item.media.length)item.media[item.media.length-1].heading=head;
     }
   }
   return paras(xml,'w:p','w:t').join('\n');
@@ -510,14 +537,37 @@ $('hist').onclick=e=>{const d=e.target.closest('[data-del]');if(d){const h=getH(
 function corpus(){return files.filter(f=>f.text).map(f=>`===== ${f.name} =====\n${f.text}`).join('\n\n')}
 let curMedia=[];
 function drawMedia(){
-  $('sMedia').classList.toggle('hidden',!curMedia.length);
-  $('sGal').innerHTML=curMedia.map((m,i)=>{const cap=`<figcaption><b>${esc(m.caption)}</b>${m.alt?esc(m.alt):''}</figcaption>`;
+  const rest=curMedia.filter(m=>!(curMedia._inline&&curMedia._inline.has(m)));
+  $('sMedia').classList.toggle('hidden',!rest.length);
+  $('sGal').innerHTML=curMedia.map((m,i)=>{if(!rest.includes(m))return '';const cap=`<figcaption><b>${esc(m.caption)}</b>${m.alt?esc(m.alt):''}</figcaption>`;
     if(m.kind==='image')return `<figure><img src="${m.url}" alt="${esc(m.alt||m.caption)}" loading="lazy" data-lb="${i}">${cap}</figure>`;
     if(m.kind==='video')return `<figure><video src="${m.url}" controls playsinline preload="metadata"></video>${cap}</figure>`;
     return `<figure><div class="unsup">Video bu biçimde telefonda oynatılamıyor<br>(${esc(m.name)})</div>${cap}</figure>`}).join('');
 }
-$('sGal').onclick=e=>{const i=e.target.dataset&&e.target.dataset.lb;if(i==null)return;const m=curMedia[+i];
+$('sPts').onclick=$('sGal').onclick=e=>{const i=e.target.dataset&&e.target.dataset.lb;if(i==null)return;const m=curMedia[+i];
   const d=document.createElement('div');d.id='lb';d.innerHTML=`<div><img src="${m.url}" alt=""><p>${esc(m.caption)}${m.alt?' · '+esc(m.alt):''}</p></div>`;const close=()=>{d.remove();removeEventListener('keydown',k)},k=e=>{if(e.key==='Escape')close()};d.onclick=close;addEventListener('keydown',k);document.body.appendChild(d)};
+function figHtml(list,label){return `<li class="figs">${label?`<small class="figh">${esc(label)}</small>`:''}<div class="figrow">${list.map(m=>{const i=curMedia.indexOf(m),cap=`<figcaption>${esc(m.caption)}${m.alt?' · '+esc(m.alt):''}</figcaption>`;
+  return m.kind==='image'?`<figure><img src="${m.url}" alt="${esc(m.alt||m.caption)}" loading="lazy" data-lb="${i}">${cap}</figure>`:m.kind==='video'?`<figure><video src="${m.url}" controls playsinline preload="metadata"></video>${cap}</figure>`:''}).join('')}</div></li>`}
+function pointsHtml(){
+  const P=summary.onemli_noktalar,heads=new Set(P.map(p=>p.baslik).filter(Boolean));
+  const inl=curMedia.filter(m=>m.heading&&heads.has(m.heading)&&m.kind!=='unsup');
+  // önce özette karşılığı olmayan görsel-başlıklar: kendinden önceki slaytın grubuna eklenir
+  const orphan=curMedia.filter(m=>m.slide&&m.heading&&!heads.has(m.heading)&&m.kind!=='unsup');
+  const byHead=new Map();inl.forEach(m=>{if(!byHead.has(m.heading))byHead.set(m.heading,[]);byHead.get(m.heading).push(m)});
+  const extra=new Map(),top=[];
+  // yalnız görsel olan slaytlar kendi başlıklarıyla, slayt sırasındaki yerlerine
+  const og=new Map();orphan.forEach(m=>{if(!og.has(m.heading))og.set(m.heading,[]);og.get(m.heading).push(m)});
+  const addX=(k,html)=>extra.set(k,(extra.get(k)||'')+html);
+  for(const [hd,list] of og){const sl=list[0].slide,prev=[...inl].filter(x=>x.slide<sl).pop(),nx=inl.find(x=>x.slide>sl);
+    if(prev)addX(prev.heading,figHtml(list,hd));else if(nx)addX('<'+nx.heading,figHtml(list,hd));else top.push(figHtml(list,hd))}
+  curMedia._inline=new Set([...inl,...orphan]);
+  let h='';
+  P.forEach((p,i)=>{const first=i===0||P[i-1].baslik!==p.baslik,last=i===P.length-1||P[i+1].baslik!==p.baslik;
+    if(first&&extra.has('<'+p.baslik))h+=extra.get('<'+p.baslik);
+    {const hd=p.baslik&&first;const body=p.liste?`<dl class="mini">${p.liste.map(x=>`<div><dt>${esc(x.term)}</dt><dd>${esc(x.def)}</dd></div>`).join('')}</dl>`:esc(p.aciklama);h+=`<li><div>${hd?`<small>${esc(p.baslik)}</small>`:''}${body}</div></li>`}
+    if(last&&p.baslik){const f=byHead.get(p.baslik)||[];if(f.length)h+=figHtml(f);h+=extra.get(p.baslik)||''}});
+  return top.join('')+h;
+}
 function run(name,text,save,media){
   curMedia=media||[];
   docName=name;vRun++;if(window.speechSynthesis)speechSynthesis.cancel();$('sumSec').classList.remove('hidden');$('qSec').classList.add('hidden');$('vSec').classList.add('hidden');
@@ -526,7 +576,7 @@ function run(name,text,save,media){
     if(save){saveH(name,text);window.OQ&&OQ.log('ozet',{name})}
     $('sTitle').textContent=summary.baslik;
     $('sLead').textContent=summary.genel_bakis;
-    $('sPts').innerHTML=summary.onemli_noktalar.map((p,i,a)=>{const h=p.baslik&&(i===0||a[i-1].baslik!==p.baslik);const body=p.liste?`<dl class="mini">${p.liste.map(x=>`<div><dt>${esc(x.term)}</dt><dd>${esc(x.def)}</dd></div>`).join('')}</dl>`:esc(p.aciklama);return `<li><div>${h?`<small>${esc(p.baslik)}</small>`:''}${body}</div></li>`}).join('');
+    $('sPts').innerHTML=pointsHtml();
     summary._imgs=curMedia.filter(m=>m.kind==='image').slice(0,4).map(m=>{const im=new Image();im.src=m.url;return{im,cap:m.caption,alt:m.alt}});
     drawMedia();
     $('sTerms').parentElement.classList.toggle('hidden',!!summary.sozluk||!summary.anahtar_kavramlar.length);

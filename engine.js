@@ -149,8 +149,11 @@
     const DROP_SLIDE = /^(teşekkür|tesekkur|dinlediğiniz|kaynak|kaynakça|kaynaklar|referanslar|references|bibliography|sorular|soru[\s-]*cevap|q\s*&\s*a|thank)/i;
     slides.forEach((sd, si) => {
       let title = slideTitle(sd);
+      sd.heading = null;
       if (DROP_SLIDE.test(title)) return;
-      if (META.test(title) || (si === 0 && NAMEISH(title))) title = '';
+      if (META.test(title)) title = '';
+      const isMeta = !title && sd.shapes.some(sh => sh.paras.some(p => META.test(p)));
+      sd.heading = isMeta ? null : (title || lastTitle || '');
       const lines = []; const metaSlide = sd.shapes.some(sh => sh.paras.some(p => META.test(p)));
       for (const sh of sd.shapes) {
         const own = tidy(sh.paras.join(' '));
