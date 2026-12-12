@@ -199,6 +199,8 @@ select{border:1px solid var(--line);background:var(--soft);color:var(--ink);padd
  .gal{grid-template-columns:repeat(3,1fr)}
  .gal img{background:#fff}
 }
+#upd{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:12px;background:#151832;color:#fff;border-radius:18px;padding:10px 10px 10px 18px;box-shadow:0 14px 40px rgba(0,0,0,.4);font-weight:650;width:max-content;max-width:calc(100% - 24px)}
+#upd button{min-height:42px;padding:6px 16px;font-size:15px}
 #lb{position:fixed;inset:0;background:rgba(8,6,30,.92);display:flex;align-items:center;justify-content:center;box-sizing:border-box;z-index:50;padding:20px}
 #lb>div{width:100%;max-width:720px;text-align:center}
 #lb img,#lb video{display:block;margin:0 auto;max-width:100%;max-height:80vh;border-radius:12px}
@@ -341,7 +343,7 @@ footer{padding:8px 4px 40px;color:rgba(255,255,255,.7);font-size:13px}
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LIBS={pdf:['libs/pdf.min.js','libs/pdf.worker.min.js'],zip:['libs/jszip.min.js'],xlsx:['libs/xlsx.full.min.js']};
+const LIBS={mux:['libs/mp4-muxer.js'],pdf:['libs/pdf.min.js','libs/pdf.worker.min.js'],zip:['libs/jszip.min.js'],xlsx:['libs/xlsx.full.min.js']};
 const loaded={};
 const loadScript=u=>loaded[u]||(loaded[u]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>{delete loaded[u];no(new Error('Okuyucu yüklenemedi'))};document.head.appendChild(s)}));
 const need=async k=>{for(const u of LIBS[k])await loadScript(u)};
@@ -784,6 +786,33 @@ function drawV(V,t,o){
 }
 let vBlob=null,vUrl=null,vRun=0;
 function pickMime(){if(!window.MediaRecorder)return null;for(const m of['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'])try{if(MediaRecorder.isTypeSupported(m))return m}catch(e){}return ''}
+/* hızlı yol: kareleri gerçek zamanı beklemeden donanım kodlayıcıyla MP4'e çevir */
+async function fastVideo(V,run){
+  if(!window.VideoEncoder||!window.VideoFrame)return null;
+  let cfg=null;
+  for(const codec of['avc1.640028','avc1.4d0028','avc1.42002a','avc1.42001f']){const c={codec,width:W,height:H,bitrate:2500000,framerate:30,avc:{format:'avc'}};try{const r=await VideoEncoder.isConfigSupported(c);if(r&&r.supported){cfg=c;break}}catch(e){}}
+  if(!cfg)return null;
+  await need('mux');
+  const target=new Mp4Muxer.ArrayBufferTarget();
+  const muxer=new Mp4Muxer.Muxer({target,video:{codec:'avc',width:W,height:H},fastStart:'in-memory',firstTimestampBehavior:'offset'});
+  let err=null;const enc=new VideoEncoder({output:(ch,meta)=>muxer.addVideoChunk(ch,meta),error:e=>{err=e}});
+  enc.configure(cfg);
+  // kare zamanları: geçişlerde sık, sabit kısımlarda seyrek
+  const T=[];for(const sl of V.S){const a=sl.at,b=sl.at+sl.d;for(let t=a;t<b-1e-6;){T.push(t);const lt=t-a,rest=b-t;t+=(lt<.5||rest<.4)?1/30:.25;if(t>b)t=b}}
+  T.push(V.total-.001);
+  const t0=performance.now();
+  for(let i=0;i<T.length;i++){
+    if(run!==vRun){try{enc.close()}catch(e){}return 'iptal'}
+    if(err)throw err;
+    drawV(V,Math.min(T[i],V.total-.001));
+    const ts=Math.round(T[i]*1e6),dur=Math.max(1,Math.round(((T[i+1]??V.total)-T[i])*1e6));
+    const fr=new VideoFrame(vc,{timestamp:ts,duration:dur});enc.encode(fr,{keyFrame:i%40===0});fr.close();
+    if(enc.encodeQueueSize>6||i%8===0){$('vBar').style.width=(i/T.length*100)+'%';$('vStat').textContent=`Video hazırlanıyor... %${Math.round(i/T.length*100)}`;await new Promise(r=>setTimeout(r,0));while(enc.encodeQueueSize>6)await new Promise(r=>setTimeout(r,2))}
+  }
+  await enc.flush();enc.close();if(err)throw err;muxer.finalize();
+  window.__vidMs=Math.round(performance.now()-t0);
+  return new Blob([target.buffer],{type:'video/mp4'});
+}
 async function makeVideo(){
   if(!summary)return;
   const run=++vRun;
@@ -791,6 +820,14 @@ async function makeVideo(){
   if(window.speechSynthesis)speechSynthesis.cancel();$('vSave').classList.add('hidden');$('vAgain').classList.add('hidden');$('vSpeak').classList.add('hidden');$('mkV').disabled=true;
   $('vSec').scrollIntoView({behavior:'smooth'});
   const V=vSlides();const mime=pickMime();
+  // önce hızlı yol
+  try{const fb=await fastVideo(V,run);
+    if(fb==='iptal')return;
+    if(fb){vBlob=fb;if(vUrl)URL.revokeObjectURL(vUrl);vUrl=URL.createObjectURL(vBlob);$('vDl').download='ozet-video.mp4';$('vDl').href=vUrl;
+      $('vOut').src=vUrl;$('vOut').classList.remove('hidden');vc.classList.add('hidden');$('vBarBox').classList.add('hidden');$('vSave').classList.remove('hidden');$('vStat').textContent='';
+      $('vAgain').classList.remove('hidden');$('mkV').disabled=false;$('vSpeak').classList.toggle('hidden',!window.speechSynthesis);$('vTip').classList.toggle('hidden',!window.speechSynthesis);window.OQ&&OQ.log('video',{name:docName,hizli:true});return}
+  }catch(e){console.warn('hızlı video olmadı, normal kayda geçiliyor',e)}
+  if(run!==vRun)return;
   let rec=null,chunks=[];
   if(mime!==null&&vc.captureStream){try{const st=vc.captureStream(30);rec=new MediaRecorder(st,mime?{mimeType:mime,videoBitsPerSecond:4e6}:{videoBitsPerSecond:4e6});rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)}}catch(e){rec=null}}
   $('vStat').textContent=rec?`Video hazırlanıyor (${Math.round(V.total)} saniye)...`:'Bu tarayıcı video kaydedemiyor, sadece önizleme gösteriliyor.';
@@ -896,7 +933,18 @@ $('vSave').onclick=async()=>{
 };
 
 drawH();draw();
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  const hadCtrl=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    const chk=()=>reg.update().catch(()=>{});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chk()});
+    setInterval(chk,5*60*1000);
+  }).catch(()=>{});
+  // yeni sürüm devreye girince kullanıcıya haber ver
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadCtrl)showUpd()});
+}
+function showUpd(){if($('upd'))return;const d=document.createElement('div');d.id='upd';d.setAttribute('role','status');
+  d.innerHTML='<span>Uygulama güncellendi</span><button type="button">Sayfayı yenile</button>';d.querySelector('button').onclick=()=>location.reload();document.body.appendChild(d)}
 }
 </script>
 <script src="libs/supabase.js"></script>
