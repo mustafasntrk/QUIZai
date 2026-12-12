@@ -20,7 +20,7 @@
   // Satırları paragrafa, paragrafları cümleye böl; kısa başlık satırlarını işaretle
   function segment(text) {
     const lines = clean(text).split('\n').map(l => l.trim());
-    const out = []; let heading = ''; let buf = '';
+    const out = []; let heading = ''; let buf = ''; let slide = 0;
     const flush = () => {
       if (!buf) return;
       // kısaltmalardaki noktayı koru ki cümle ortadan bölünmesin
@@ -30,17 +30,18 @@
       for (let p of parts) {
         p = p.replace(/\u0002/g, '.').trim();
         const n = p.split(/\s+/).length;
-        if (n >= 3 && n <= 90 && /[a-zçğıöşü]/i.test(p)) out.push({ text: p, heading, idx: out.length });
+        if (n >= 3 && n <= 90 && /[a-zçğıöşü]/i.test(p)) out.push({ text: p, heading, idx: out.length, slide });
       }
       buf = '';
     };
     for (let li = 0; li < lines.length; li++) {
       const l = lines[li], nx = lines[li + 1] || '';
+      { const sm = l.match(/^--- Slayt (\d+)/); if (sm) { flush(); slide = +sm[1]; continue; } }
       if (!l || /^--- (Sayfa|Slayt)/.test(l) || /^=====/.test(l)) { flush(); continue; }
       if (/^## /.test(l)) { flush(); heading = l.slice(3).trim(); continue; }
       // "• Terim :: anlam" sözlük satırı
       const pm = l.match(/^•\s*(.+?) :: (.+)$/);
-      if (pm) { flush(); const term = pm[1].trim(), def = pm[2].trim(); out.push({ text: term + ': ' + def, heading, idx: out.length, pair: { term, def } }); continue; }
+      if (pm) { flush(); const term = pm[1].trim(), def = pm[2].trim(); out.push({ text: term + ': ' + def, heading, idx: out.length, slide, pair: { term, def } }); continue; }
       const wc = l.split(/\s+/).length;
       if (wc <= 8 && !/[.,;:]$/.test(l) && /^[A-ZÇĞİÖŞÜ0-9"“(]/.test(l) && (!buf || /[.!?:]$/.test(buf)) && !/[.!?;]\s/.test(l) && !/^[a-zçğıöşü]/.test(nx) && /[A-Za-zÇĞİÖŞÜçğıöşü]/.test(l) && !/^\d+$/.test(l)) { flush(); heading = l.replace(/^[\d.\-•\s]+/, ''); continue; }
       // madde işaretli satır kendi başına bir cümle olabilir
@@ -243,9 +244,9 @@
     A.sents.filter(isShortPair).forEach(s => {
       const same = g && g.heading === s.heading && g.items.find(x => low(x.term) === low(s.pair.term));
       if (same) { if (!low(same.def).includes(low(s.pair.def))) same.def += '; ' + s.pair.def; return; }
-      if (!g || g.heading !== s.heading || g.items.length >= 8) { g = { heading: s.heading, idx: s.idx, items: [] }; groups.push(g); } g.items.push({ ...s.pair }); });
-    const top = [...selectCovering(prose).map(s => ({ idx: s.idx, baslik: s.heading || '', aciklama: s.text })),
-      ...groups.map(x => ({ idx: x.idx, baslik: x.heading || '', aciklama: x.items.map(p => p.term + ': ' + p.def).join(' · '), liste: x.items }))].sort((a, b) => a.idx - b.idx);
+      if (!g || g.heading !== s.heading || g.items.length >= 8) { g = { heading: s.heading, idx: s.idx, slide: s.slide, items: [] }; groups.push(g); } g.items.push({ ...s.pair }); });
+    const top = [...selectCovering(prose).map(s => ({ idx: s.idx, slayt: s.slide || 0, baslik: s.heading || '', aciklama: s.text })),
+      ...groups.map(x => ({ idx: x.idx, slayt: x.slide || 0, baslik: x.heading || '', aciklama: x.items.map(p => p.term + ': ' + p.def).join(' · '), liste: x.items }))].sort((a, b) => a.idx - b.idx);
     const heads = []; for (const s of A.sents) if (s.heading && !heads.includes(s.heading)) heads.push(s.heading);
     const lead = pickTop(prose.length >= 2 ? prose : A.sents, Math.min(2, prose.length || A.sents.length)).sort((a, b) => a.idx - b.idx).map(s => s.text).join(' ');
     const overview = heads.length >= 4 ? 'Bu dosyada şu konular var. ' + heads.slice(0, 14).join(', ') + (heads.length > 14 ? ' ve diğerleri' : '') + '. ' + lead : pickTop(A.sents, Math.min(3, A.sents.length)).sort((a, b) => a.idx - b.idx).map(s => s.text).join(' ');

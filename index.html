@@ -549,24 +549,25 @@ $('sPts').onclick=$('sGal').onclick=e=>{const i=e.target.dataset&&e.target.datas
 function figHtml(list,label){return `<li class="figs">${label?`<small class="figh">${esc(label)}</small>`:''}<div class="figrow">${list.map(m=>{const i=curMedia.indexOf(m),cap=`<figcaption>${esc(m.caption)}${m.alt?' · '+esc(m.alt):''}</figcaption>`;
   return m.kind==='image'?`<figure><img src="${m.url}" alt="${esc(m.alt||m.caption)}" loading="lazy" data-lb="${i}">${cap}</figure>`:m.kind==='video'?`<figure><video src="${m.url}" controls playsinline preload="metadata"></video>${cap}</figure>`:''}).join('')}</div></li>`}
 function pointsHtml(){
+  // kural: her başlıkta önce görsel(ler), hemen altında o başlığın yazıları
   const P=summary.onemli_noktalar,heads=new Set(P.map(p=>p.baslik).filter(Boolean));
-  const inl=curMedia.filter(m=>m.heading&&heads.has(m.heading)&&m.kind!=='unsup');
-  // önce özette karşılığı olmayan görsel-başlıklar: kendinden önceki slaytın grubuna eklenir
-  const orphan=curMedia.filter(m=>m.slide&&m.heading&&!heads.has(m.heading)&&m.kind!=='unsup');
-  const byHead=new Map();inl.forEach(m=>{if(!byHead.has(m.heading))byHead.set(m.heading,[]);byHead.get(m.heading).push(m)});
-  const extra=new Map(),top=[];
-  // yalnız görsel olan slaytlar kendi başlıklarıyla, slayt sırasındaki yerlerine
-  const og=new Map();orphan.forEach(m=>{if(!og.has(m.heading))og.set(m.heading,[]);og.get(m.heading).push(m)});
-  const addX=(k,html)=>extra.set(k,(extra.get(k)||'')+html);
-  for(const [hd,list] of og){const sl=list[0].slide,prev=[...inl].filter(x=>x.slide<sl).pop(),nx=inl.find(x=>x.slide>sl);
-    if(prev)addX(prev.heading,figHtml(list,hd));else if(nx)addX('<'+nx.heading,figHtml(list,hd));else top.push(figHtml(list,hd))}
-  curMedia._inline=new Set([...inl,...orphan]);
-  let h='';
-  P.forEach((p,i)=>{const first=i===0||P[i-1].baslik!==p.baslik,last=i===P.length-1||P[i+1].baslik!==p.baslik;
-    if(first&&extra.has('<'+p.baslik))h+=extra.get('<'+p.baslik);
-    {const hd=p.baslik&&first;const body=p.liste?`<dl class="mini">${p.liste.map(x=>`<div><dt>${esc(x.term)}</dt><dd>${esc(x.def)}</dd></div>`).join('')}</dl>`:esc(p.aciklama);h+=`<li><div>${hd?`<small>${esc(p.baslik)}</small>`:''}${body}</div></li>`}
-    if(last&&p.baslik){const f=byHead.get(p.baslik)||[];if(f.length)h+=figHtml(f);h+=extra.get(p.baslik)||''}});
-  return top.join('')+h;
+  const ok=m=>m.heading&&m.kind!=='unsup';
+  const byHead=new Map();curMedia.filter(m=>ok(m)&&heads.has(m.heading)).forEach(m=>{if(!byHead.has(m.heading))byHead.set(m.heading,[]);byHead.get(m.heading).push(m)});
+  // yalnız görsel olan slaytlar: kendi başlığıyla, slayt sırasındaki yerinde
+  const og=new Map();curMedia.filter(m=>ok(m)&&m.slide&&!heads.has(m.heading)).forEach(m=>{if(!og.has(m.heading))og.set(m.heading,[]);og.get(m.heading).push(m)});
+  const orph=[...og].map(([hd,list])=>({hd,list,sl:list[0].slide})).sort((a,b)=>a.sl-b.sl);
+  curMedia._inline=new Set([...[...byHead.values()].flat(),...orph.flatMap(o=>o.list)]);
+  const grpSlide=i=>{let k=i,m=1e9;while(k<P.length&&P[k].baslik===P[i].baslik){if(P[k].slayt)m=Math.min(m,P[k].slayt);k++}return m};
+  let h='',oi=0;
+  P.forEach((p,i)=>{const first=i===0||P[i-1].baslik!==p.baslik;
+    if(first){const gs=grpSlide(i);while(oi<orph.length&&orph[oi].sl<gs){h+=figHtml(orph[oi].list,orph[oi].hd);oi++}}
+    const f=first&&p.baslik?byHead.get(p.baslik)||[]:[];
+    if(f.length)h+=figHtml(f,p.baslik);
+    const lab=first&&p.baslik&&!f.length;
+    const body=p.liste?`<dl class="mini">${p.liste.map(x=>`<div><dt>${esc(x.term)}</dt><dd>${esc(x.def)}</dd></div>`).join('')}</dl>`:esc(p.aciklama);
+    h+=`<li><div>${lab?`<small>${esc(p.baslik)}</small>`:''}${body}</div></li>`});
+  while(oi<orph.length){h+=figHtml(orph[oi].list,orph[oi].hd);oi++}
+  return h;
 }
 function run(name,text,save,media){
   curMedia=media||[];
