@@ -3,10 +3,11 @@
   const STOP = new Set(('ve veya ile de da ki bu şu o bir iki üç için gibi daha en çok az ise ama fakat ancak çünkü hem ne ya mi mı mu mü olan olarak olur olup oldu olduğu olduğunu olması olmak olduğu ' +
     'sonra önce kadar göre diğer her hiç bazı tüm bütün aynı ayrıca yani şey şekilde böyle şöyle zaman var yok değil dir dır dur dür tir tır tur tür ise eğer gibi nasıl neden niçin nedir hangi kendi kendisi ' +
     'biz siz onlar ben sen bunu şunu onu bunun onun bunlar şunlar bunların arasında üzerinde içinde içerisinde tarafından yapılan yapılır yapılması etmek eder eden edilen edilir olmuştur bulunur bulunan ' +
+    'ilk son yıl yılı yılında yıllarında dönem dönemi döneminde sırasında kez bey han paşa nin nın nun nün ' +
     'the a an and or of to in on for with as by at from is are was were be been being this that these those it its into than then there their they he she we you not no but if so such can may will would should could also which who whom what when where how all any each more most other some only own same very').split(/\s+/));
 
   const low = s => s.toLocaleLowerCase('tr');
-  const words = s => (low(s).match(/[a-zçğıöşüâîû0-9]+/g) || []);
+  const words = s => (low(s).replace(/['’][a-zçğıöşü]+/g, '').match(/[a-zçğıöşüâîû0-9]+/g) || []);
   const stem = w => (/^\d/.test(w) ? w : w.slice(0, 6));
   const VERB = /((d|t)[ıiuü]r|[ıiuü]l[ıiuü]r|[ıiuüae]r|[mn][ıiuü]ş|[dt][ıiuü][ğk][ıiuü]|[dt][ıiuü][ğ][ıiuü]n[ıiuü]|ma[sk]ı?|me[sk]i?|acak|ecek|arak|erek|[ıiuü]yor|ken|mak|mek)$/;
   const verbal = w => w.length > 3 && VERB.test(w) && !/(l[ae]r)$/.test(w) || (/[^dt](an|en)$/.test(w) && w.length > 4 && !/(l[ae]r)/.test(w.slice(-3)));
@@ -22,11 +23,14 @@
     const out = []; let heading = ''; let buf = '';
     const flush = () => {
       if (!buf) return;
-      const parts = buf.replace(/([.!?…])\s+(?=["“(]?[A-ZÇĞİÖŞÜ0-9])/g, '$1\u0001').split('\u0001');
+      // kısaltmalardaki noktayı koru ki cümle ortadan bölünmesin
+      let t = buf.replace(/\b(vb|vs|örn|bkz|Dr|Prof|Doç|Sn|yy|Alm|İng|age|çev|haz)\.(?=\s)/gi, '$1\u0002')
+        .replace(/(^|[\s(])([IVX]{1,4}|\d{1,2})\.(?=\s)/g, '$1$2\u0002');
+      const parts = t.replace(/([.!?…])\s+(?=["“(«]?[A-ZÇĞİÖŞÜ0-9])/g, '$1\u0001').split('\u0001');
       for (let p of parts) {
-        p = p.trim();
+        p = p.replace(/\u0002/g, '.').trim();
         const n = p.split(/\s+/).length;
-        if (n >= 5 && n <= 60 && /[a-zçğıöşü]/i.test(p)) out.push({ text: p, heading, idx: out.length });
+        if (n >= 4 && n <= 90 && /[a-zçğıöşü]/i.test(p)) out.push({ text: p, heading, idx: out.length });
       }
       buf = '';
     };
@@ -48,7 +52,7 @@
     const sents = segment(text);
     const df = new Map(), tf = new Map(), surface = new Map();
     for (const s of sents) {
-      const ws = s.text.match(/[A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû0-9]+/g) || [];
+      const ws = s.text.replace(/['’][a-zçğıöşü]+/gi, '').match(/[A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû0-9]+/g) || [];
       s.stems = new Set();
       ws.forEach((orig, j) => {
         const w = low(orig);
@@ -66,6 +70,9 @@
     const weight = st => (tf.get(st) || 0) > 1 ? Math.log(1 + tf.get(st)) * Math.log(1 + N / (df.get(st) || 1)) : 0.2;
     const hstems = new Set();
     sents.forEach(s => words(s.heading).filter(isContent).forEach(w => hstems.add(stem(w))));
+    // bölüm içi sıra: bölümün ilk cümlesi genelde ana tanımdır
+    let prevH = null, pos = 0;
+    for (const s of sents) { pos = s.heading === prevH ? pos + 1 : 0; prevH = s.heading; s.pos = pos; }
     for (const s of sents) {
       let sc = 0; for (const st of s.stems) sc += weight(st) + (hstems.has(st) ? 0.6 : 0);
       sc /= Math.sqrt(s.stems.size + 3);
@@ -74,6 +81,12 @@
       if (/(denir|tanımlanır|adı verilir|olarak bilinir|anlamına gelir|ifade eder|demektir|is defined|refers to|is called|means)/.test(t)) sc *= 1.45;
       if (/(önemli|temel|ana|en büyük|en küçük|ilk|sonuç|neden|amaç|özellik|important|key|main)/.test(t)) sc *= 1.1;
       if (/\?$/.test(s.text)) sc *= 0.5;
+      // bölüm konusunu tanımlayan cümle ("Çekirdek, ... merkezidir.") öne çıksın
+      const hs = new Set(words(s.heading).filter(isContent).map(stem));
+      const first = words(s.text).filter(isContent).map(stem)[0];
+      if (first && hs.has(first)) sc *= 1.35;
+      if (s.pos === 0) sc *= 1.5; else if (s.pos === 1) sc *= 1.1;
+      if (/^[^,]{2,40},\s/.test(s.text) && /(d|t)[ıiuü]r\.$|(d|t)[ıiuü]r\s*\.?$/i.test(s.text)) sc *= 1.2;
       s.score = sc;
     }
     // anahtar kavramlar
@@ -99,15 +112,40 @@
     return chosen;
   }
 
+  // Az tekrar eden, detay kaçırmayan seçim (hafif ceza)
+  function pickSoft(items, k) {
+    const pool = [...items].sort((a, b) => b.score - a.score);
+    const chosen = [];
+    while (chosen.length < k && pool.length) {
+      let bi = 0, bv = -1e9;
+      pool.forEach((s, i) => { const red = Math.max(0, ...chosen.map(c => jacc(s.stems, c.stems))); const v = s.score * (1 - 0.7 * red); if (v > bv) { bv = v; bi = i; } });
+      chosen.push(pool.splice(bi, 1)[0]);
+    }
+    return chosen;
+  }
+
+  // Belgenin her bölümünü kapsayan, sırayı koruyan seçim
+  function selectCovering(A) {
+    const secs = []; let cur = null;
+    A.sents.forEach(s => { if (!cur || cur.heading !== s.heading) { cur = { heading: s.heading, items: [] }; secs.push(cur); } cur.items.push(s); });
+    const n = A.sents.length;
+    const target = Math.min(40, Math.max(8, Math.round(n * 0.75)));
+    const chosen = [];
+    for (const sec of secs) {
+      const quota = Math.min(sec.items.length, Math.max(1, Math.round(sec.items.length / n * target)));
+      pickSoft(sec.items, quota).forEach(s => chosen.push(s));
+    }
+    return chosen.sort((a, b) => a.idx - b.idx);
+  }
+
   const cap = s => s.charAt(0).toLocaleUpperCase('tr') + s.slice(1);
 
   function summarize(text) {
     const A = analyze(text);
     if (A.sents.length < 2) throw new Error('Dosyada özetlenecek kadar metin bulunamadı');
-    const k = Math.min(14, Math.max(5, Math.round(Math.sqrt(A.sents.length) * 1.6)));
-    const top = pickTop(A.sents, k).sort((a, b) => a.idx - b.idx);
+    const top = selectCovering(A);
     const overview = pickTop(A.sents, Math.min(3, A.sents.length)).sort((a, b) => a.idx - b.idx).map(s => s.text).join(' ');
-    const termList = A.terms.slice(0, 10).map(t => {
+    const termList = A.terms.slice(0, 12).map(t => {
       const ss = A.sents.filter(s => s.stems.has(t.st)).sort((a, b) => b.score - a.score);
       const starts = s => low(s.text).startsWith(t.st);
       const DEF = /(denir|tanımlanır|adı verilir|olarak bilinir|anlamına gelir|demektir|ifade eder|is defined|refers to|means|d[ıiuü]r\.$|t[ıiuü]r\.$)/i;
