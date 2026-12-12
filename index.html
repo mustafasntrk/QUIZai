@@ -149,6 +149,9 @@ select{border:1px solid var(--line);background:var(--soft);color:var(--ink);padd
 .mh .note{margin-left:auto;font-weight:500}
 .mh em{font-style:normal;font-size:11px;font-weight:800;background:var(--grad);color:#fff;border-radius:99px;padding:2px 8px}
 .mh em.bl{background:var(--bad)}
+.mh em.rol,#urol{background:linear-gradient(135deg,#ec4899,#a855f7);color:#fff}
+#urol{font-size:12px;font-weight:800;border-radius:99px;padding:3px 10px;white-space:nowrap;box-shadow:0 4px 12px rgba(236,72,153,.35)}
+#urol::before{content:'♥ '}
 .mbar{height:6px;background:var(--line);border-radius:99px;overflow:hidden}.mbar i{display:block;height:100%;background:var(--grad)}
 .mnums{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);font-weight:500}.mnums b{color:var(--ink)}
 .days{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px;height:120px;align-items:end;margin:10px 0 18px}
@@ -207,7 +210,7 @@ footer{padding:8px 4px 40px;color:rgba(255,255,255,.7);font-size:13px}
 <body>
 <div class="wrap">
 <header>
-  <div class="brand"><div><img src="icon-192.png" alt=""><span class="bn"><b>QUIZai</b><small><svg width="10" height="10" viewBox="0 0 24 24" fill="#c4b5fd" aria-hidden="true"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>Yapımcı: Mustafa ŞENTÜRK</small></span></div><div class="hdr"><span id="streak" class="chip hidden" title="Üst üste çalıştığın gün sayısı"><svg viewBox="0 0 24 24" fill="#fbbf24" aria-hidden="true"><path d="M12 2s5 4.6 5 10a5 5 0 0 1-10 0c0-2.2 1-3.8 2-5 0 2 1 3 2 3 0-3 1-6 1-8z"/></svg><span id="stN"></span></span><button id="thBtn" type="button" aria-label="Koyu modu aç/kapat" title="Koyu / açık mod"></button><div id="ubar" class="hidden"><span id="uname"></span><button id="adminBtn" class="hidden">Yapımcı paneli</button><button id="logout">Çıkış</button></div></div></div>
+  <div class="brand"><div><img src="icon-192.png" alt=""><span class="bn"><b>QUIZai</b><small><svg width="10" height="10" viewBox="0 0 24 24" fill="#c4b5fd" aria-hidden="true"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>Yapımcı: Mustafa ŞENTÜRK</small></span></div><div class="hdr"><span id="streak" class="chip hidden" title="Üst üste çalıştığın gün sayısı"><svg viewBox="0 0 24 24" fill="#fbbf24" aria-hidden="true"><path d="M12 2s5 4.6 5 10a5 5 0 0 1-10 0c0-2.2 1-3.8 2-5 0 2 1 3 2 3 0-3 1-6 1-8z"/></svg><span id="stN"></span></span><button id="thBtn" type="button" aria-label="Koyu modu aç/kapat" title="Koyu / açık mod"></button><div id="ubar" class="hidden"><span id="uname"></span><span id="urol" class="hidden"></span><button id="adminBtn" class="hidden">Yapımcı paneli</button><button id="logout">Çıkış</button></div></div></div>
   <h1>Notlarını <span>özetle</span>, kendini test et</h1>
   <p>PDF, PowerPoint, Word veya Excel dosyanı seç. Önemli noktaları çıkarır, sana quiz ve kısa bir özet videosu hazırlar. İnternet gerekmez.</p>
   <div class="steps"><span>1 · Dosya seç</span><span>2 · Özeti oku</span><span>3 · Quiz çöz</span><span>4 · Video yap</span></div>
@@ -240,7 +243,7 @@ footer{padding:8px 4px 40px;color:rgba(255,255,255,.7);font-size:13px}
     <ul class="lst" id="dSes"></ul>
     <h3>Etkinlikler</h3>
     <ul class="lst" id="dEv"></ul>
-    <div class="bar"><button id="dBlock" class="alt"></button><button id="dAdmin" class="alt"></button><button id="dWipe" class="alt">Kayıtlarını sil</button><button id="dDel" class="danger">Üyeyi sil</button></div>
+    <div class="bar"><button id="dBlock" class="alt"></button><button id="dAdmin" class="alt"></button><button id="dRol" class="alt"></button><button id="dWipe" class="alt">Kayıtlarını sil</button><button id="dDel" class="danger">Üyeyi sil</button></div>
   </div>
 </section>
 

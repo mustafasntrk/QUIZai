@@ -66,6 +66,7 @@
     me = prof;
     $('auth').classList.add('hidden'); main.classList.remove('hidden');
     $('ubar').classList.remove('hidden'); $('uname').textContent = prof.username;
+    $('urol').textContent = prof.rol || ''; $('urol').classList.toggle('hidden', !prof.rol);
     $('adminBtn').classList.toggle('hidden', !prof.is_admin);
     startTrack();
   }
@@ -119,7 +120,7 @@
       .map(([l, v]) => `<div><small>${l}</small><b>${esc(v)}</b></div>`).join('');
     const max = Math.max(1, ...data.map(x => x.week_seconds));
     $('adList').innerHTML = data.map((x, i) => `<button class="mem" data-m="${i}">
-      <span class="mh"><b>${esc(x.username)}</b>${x.is_admin ? '<em>Yapımcı</em>' : ''}${x.blocked ? '<em class="bl">Durduruldu</em>' : ''}<span class="note">${esc(ago(x.last_seen))}</span></span>
+      <span class="mh"><b>${esc(x.username)}</b>${x.rol ? `<em class="rol">${esc(x.rol)}</em>` : ''}${x.is_admin ? '<em>Yapımcı</em>' : ''}${x.blocked ? '<em class="bl">Durduruldu</em>' : ''}<span class="note">${esc(ago(x.last_seen))}</span></span>
       <span class="mbar"><i style="width:${(x.week_seconds / max * 100).toFixed(1)}%"></i></span>
       <span class="mnums"><span>Bugün <b>${fmt(x.today_seconds)}</b></span><span>7 gün <b>${fmt(x.week_seconds)}</b></span><span>Toplam <b>${fmt(x.total_seconds)}</b></span></span>
     </button>`).join('') || '<p class="note">Henüz üye yok.</p>';
@@ -131,8 +132,9 @@
     $('dMeta').textContent = `Üyelik: ${new Date(x.created_at).toLocaleDateString('tr-TR')} · ${x.session_count} oturum · toplam ${fmt(x.total_seconds)} · son görülme ${ago(x.last_seen)}`;
     $('dBlock').textContent = x.blocked ? 'Erişimi aç' : 'Erişimi durdur';
     $('dAdmin').textContent = x.is_admin ? 'Yapımcılığı kaldır' : 'Yapımcı yap';
+    $('dRol').textContent = x.rol ? `Özel rolü kaldır (${x.rol})` : 'Özel rol ver';
     const self = x.id === me.id; $('dBlock').disabled = self; $('dAdmin').disabled = self; $('dDel').disabled = self; $('dWipe').disabled = false;
-    $('dDel').dataset.id = $('dWipe').dataset.id = $('dBlock').dataset.id = $('dAdmin').dataset.id = x.id;
+    $('dRol').dataset.id = $('dDel').dataset.id = $('dWipe').dataset.id = $('dBlock').dataset.id = $('dAdmin').dataset.id = x.id;
     $('dSes').innerHTML = $('dEv').innerHTML = '<li class="note">Yükleniyor...</li>';
     const since = new Date(Date.now() - 13 * 86400000); since.setHours(0, 0, 0, 0);
     const [ses, ev, days] = await Promise.all([
@@ -153,6 +155,14 @@
   const upd = async (id, patch) => { const { error } = await sb.from('profiles').update(patch).eq('id', id); if (error) alert(error.message); };
   $('dBlock').onclick = async e => { const x = stats.find(s => s.id === e.target.dataset.id); await upd(x.id, { blocked: !x.blocked }); await loadAdmin(); detail(stats.find(s => s.id === x.id)); };
   $('dAdmin').onclick = async e => { const x = stats.find(s => s.id === e.target.dataset.id); if (!x.is_admin && !confirm(x.username + ' de yapımcı olsun mu? Tüm üyeleri görebilir.')) return; await upd(x.id, { is_admin: !x.is_admin }); await loadAdmin(); detail(stats.find(s => s.id === x.id)); };
+  $('dRol').onclick = async e => {
+    const x = stats.find(s => s.id === e.target.dataset.id); if (!x) return;
+    let rol = null;
+    if (!x.rol) { rol = (prompt(x.username + ' için özel rol adı (yalnızca bir kişiye verilebilir):', 'Karım') || '').trim().slice(0, 24); if (!rol) return; }
+    const { error } = await sb.from('profiles').update({ rol }).eq('id', x.id);
+    if (error) { alert(/rol/.test(error.message) && /column|schema/i.test(error.message) ? 'Önce Supabase\'de supabase-rol.sql dosyasını çalıştırman gerekiyor.' : /duplicate|unique/i.test(error.message) ? 'Bu rol zaten başka birine verilmiş. Her rol yalnızca bir kişiye verilebilir.' : error.message); return; }
+    await loadAdmin(); detail(stats.find(s => s.id === x.id));
+  };
   $('dWipe').onclick = async e => { const id = e.target.dataset.id; if (!confirm('Bu üyenin süre ve etkinlik kayıtları silinsin mi?')) return; await sb.from('sessions').delete().eq('user_id', id); await sb.from('events').delete().eq('user_id', id); await loadAdmin(); };
   $('dDel').onclick = async e => { const id = e.target.dataset.id; if (!confirm('Üye ve tüm kayıtları silinsin mi? Bu geri alınamaz.')) return; const { error } = await sb.from('profiles').delete().eq('id', id); if (error) alert(error.message); await loadAdmin(); };
   $('adminBtn').onclick = () => { main.classList.add('hidden'); document.body.classList.add('adm'); $('admin').classList.remove('hidden'); window.scrollTo(0, 0); loadAdmin(); };
