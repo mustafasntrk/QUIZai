@@ -4,114 +4,137 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Özet ve Quiz</title>
-<meta name="claude:search" content="İnternetsiz çalışan bir çalışma uygulaması: PDF, PowerPoint, Word veya Excel dosyası seçilir, önemli cümleler özet olarak çıkarılır ve bunlardan boşluk doldurma, doğru/yanlış ve çoktan seçmeli sorulardan oluşan bir quiz üretilir. Sarı vurgulu sade beyaz arayüz, telefona uygun. Ders notu özetleyici ve test hazırlayıcı.">
-<meta name="theme-color" content="#ffe14d">
+<meta name="claude:search" content="İnternetsiz çalışan bir çalışma uygulaması: PDF, PowerPoint, Word veya Excel dosyası seçilir, önemli cümleler özet olarak çıkarılır, bunlardan quiz üretilir ve özetten kısa bir video hazırlanır. Mavi-mor degrade arka plan üzerinde beyaz kartlar, telefona uygun. Ders notu özetleyici, test hazırlayıcı ve video slayt oluşturucu.">
+<meta name="theme-color" content="#2b2a8c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Özet Quiz">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#161616,#f2f2f2);--mut:light-dark(#5d5d5d,#a8a8a8);--hl:#ffe14d;--hl2:light-dark(#fff6c2,#3a3212);--line:light-dark(#e3e3e3,#2d2d2d);--card:light-dark(#f6f6f4,#1c1c1c);--ok:light-dark(#0f7a3d,#5fd68f);--okbg:light-dark(#e3f6ea,#12301f);--bad:light-dark(#c4271b,#ff7b70);--badbg:light-dark(#fde6e4,#3a1714)}
-@supports not (color:light-dark(#000,#fff)){:root{--bg:#fff;--ink:#161616;--mut:#5d5d5d;--hl2:#fff6c2;--line:#e3e3e3;--card:#f6f6f4;--ok:#0f7a3d;--okbg:#e3f6ea;--bad:#c4271b;--badbg:#fde6e4}
-@media(prefers-color-scheme:dark){:root{--bg:#121212;--ink:#f2f2f2;--mut:#a8a8a8;--hl2:#3a3212;--line:#2d2d2d;--card:#1c1c1c;--ok:#5fd68f;--okbg:#12301f;--bad:#ff7b70;--badbg:#3a1714}}}
+:root{--blue:#2563eb;--purple:#7c3aed;--grad:linear-gradient(135deg,#2563eb,#7c3aed);--card:#ffffff;--ink:#141631;--mut:#5b6080;--line:#e6e7f2;--soft:#f3f2fd;--ok:#0f8a4b;--okbg:#e5f7ed;--bad:#d1293d;--badbg:#fde8eb}
+@media(prefers-color-scheme:dark){:root{--card:#151832;--ink:#eef0ff;--mut:#a3a8cc;--line:#2a2f55;--soft:#1d2145;--ok:#4fd18b;--okbg:#10301f;--bad:#ff7b8a;--badbg:#3a1520}}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-h1,h2,h3{line-height:1.1;margin:0;letter-spacing:-.01em}
-h1{font-size:clamp(30px,7vw,48px);font-weight:850}
-h2{font-size:clamp(24px,5vw,32px);font-weight:800}
-h3{font-size:18px;font-weight:700}
-mark{background:linear-gradient(transparent 55%,var(--hl) 55%);color:inherit;padding:0 2px}
-.wrap{max-width:900px;margin:0 auto;padding:0 18px}
-header{padding:26px 0 18px}
-header p{color:var(--mut);margin:10px 0 0;font-size:16px}
-button,select{font:inherit;font-size:16px;min-height:46px;border-radius:12px;cursor:pointer}
-button{border:2px solid var(--ink);background:var(--ink);color:var(--bg);padding:8px 18px;font-weight:650}
-button.alt{background:transparent;color:var(--ink)}
-button.hl{background:var(--hl);color:#161616;border-color:#161616}
-button:disabled{opacity:.45}
-button:focus-visible,select:focus-visible,.drop:focus-visible{outline:3px solid var(--hl);outline-offset:2px}
-select{border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 10px;width:100%}
-.drop{display:grid;place-items:center;text-align:center;min-height:min(38vh,300px);border:3px dashed var(--ink);border-radius:20px;background:var(--hl2);padding:24px;cursor:pointer}
-.drop.over{background:var(--hl)}
-.drop strong{font-size:clamp(21px,5vw,26px);font-weight:800;display:block}
+html{background:#1b1f6b}
+body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;overflow-x:clip;
+ background:radial-gradient(1200px 600px at 0% 0%,#3b82f6 0%,transparent 60%),radial-gradient(900px 700px at 100% 10%,#8b5cf6 0%,transparent 60%),radial-gradient(900px 900px at 50% 100%,#4c1d95 0%,transparent 70%),linear-gradient(160deg,#1e3a8a,#3b1d8f 55%,#2e1065);background-attachment:fixed;
+ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+h1,h2,h3{line-height:1.12;margin:0;letter-spacing:-.02em}
+h2{font-size:clamp(22px,5vw,28px);font-weight:800}
+h3{font-size:17px;font-weight:700}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header{padding:28px 4px 22px;color:#fff}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.brand img{width:44px;height:44px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.brand b{font-size:18px;letter-spacing:-.01em}
+header h1{font-size:clamp(30px,7.5vw,46px);font-weight:850}
+header h1 span{background:linear-gradient(90deg,#93c5fd,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent}
+header p{color:rgba(255,255,255,.82);margin:12px 0 0;font-size:16px;max-width:56ch}
+.steps{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.steps span{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:99px;padding:5px 12px;font-size:13px;font-weight:600;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.panel{background:var(--card);border-radius:24px;padding:22px 18px;margin:0 0 16px;box-shadow:0 20px 50px rgba(10,8,60,.35)}
+.panel>h2{margin-bottom:6px}
+.sub{color:var(--mut);font-size:14px;margin:0 0 14px}
+button,select{font:inherit;font-size:16px;min-height:48px;border-radius:14px;cursor:pointer}
+button{border:0;background:var(--grad);color:#fff;padding:10px 20px;font-weight:700;box-shadow:0 8px 20px rgba(91,58,237,.35)}
+button.alt{background:var(--soft);color:var(--ink);box-shadow:none;border:1px solid var(--line)}
+button:disabled{opacity:.45;box-shadow:none}
+button:active:not(:disabled){transform:scale(.98)}
+button:focus-visible,select:focus-visible,.drop:focus-visible{outline:3px solid #a78bfa;outline-offset:2px}
+select{border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:6px 12px;width:100%;appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(135deg,var(--mut) 50%,transparent 50%);background-position:calc(100% - 18px) 21px,calc(100% - 13px) 21px;background-size:5px 5px;background-repeat:no-repeat}
+.drop{display:grid;place-items:center;text-align:center;min-height:200px;border:2px dashed #a5b4fc;border-radius:20px;background:linear-gradient(135deg,rgba(37,99,235,.07),rgba(124,58,237,.1));padding:24px;cursor:pointer}
+.drop.over{background:linear-gradient(135deg,rgba(37,99,235,.18),rgba(124,58,237,.22))}
+.drop .ico{width:56px;height:56px;border-radius:16px;background:var(--grad);display:grid;place-items:center;margin:0 auto 12px;box-shadow:0 10px 24px rgba(91,58,237,.4)}
+.drop strong{font-size:20px;font-weight:800;display:block}
 .types{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}
-.types span{background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:3px 10px;font-size:13px;font-weight:600}
+.types span{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700;color:var(--mut)}
 .files{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
-.files li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.files .nm{font-weight:600;flex:1 1 180px;overflow-wrap:anywhere}
-.files .st{color:var(--mut);font-size:14px}
+.files li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--soft);border-radius:14px;padding:10px 12px}
+.files .nm{font-weight:650;flex:1 1 180px;overflow-wrap:anywhere}
+.files .st{color:var(--mut);font-size:13px}
 .files .st.err{color:var(--bad)}
-.files button{min-height:36px;padding:2px 10px;font-size:14px;border-width:1px}
-.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0}
-.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0 10px}
-.grid3 label{display:grid;gap:4px;font-size:14px;font-weight:600}
+.files button{min-height:36px;padding:2px 12px;font-size:14px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0 0}
+.bar button{flex:1 1 auto}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0 0}
+.grid3 label{display:grid;gap:6px;font-size:13px;font-weight:700;color:var(--mut)}
 @media(max-width:480px){.grid3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.grid3 label:last-child{grid-column:span 2}}
 .note{color:var(--mut);font-size:14px}
-section{padding:28px 0;border-top:1px solid var(--line)}
-.status{display:flex;gap:12px;align-items:center;padding:16px;border-radius:12px;background:var(--card);margin:16px 0}
-.spin{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:s .8s linear infinite;flex:none}
+.status{display:flex;gap:12px;align-items:center;padding:14px;border-radius:14px;background:var(--soft);margin:14px 0 0}
+.spin{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--purple);border-radius:50%;animation:s .8s linear infinite;flex:none}
 @keyframes s{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
-.err-box{background:var(--badbg);color:var(--bad);padding:14px 16px;border-radius:12px;margin:16px 0}
-.lead{font-size:17px;margin:12px 0 22px;padding:14px 16px;background:var(--card);border-radius:14px}
-.pts{list-style:none;padding:0;margin:0;display:grid;gap:14px}
-.pts li{border-left:6px solid var(--hl);padding:2px 0 2px 14px}
-.pts li small{display:block;color:var(--mut);font-weight:600;font-size:13px}
-.terms{margin-top:26px}
-.terms dl{margin:10px 0 0;display:grid;gap:10px}
-.terms div{background:var(--card);border-radius:12px;padding:10px 14px}
+.err-box{background:var(--badbg);color:var(--bad);padding:14px 16px;border-radius:14px;margin:14px 0 0}
+.lead{font-size:16px;margin:12px 0 20px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(37,99,235,.08),rgba(124,58,237,.12));border:1px solid var(--line)}
+.pts{list-style:none;padding:0;margin:0;display:grid;gap:12px;counter-reset:p}
+.pts li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;counter-increment:p}
+.pts li::before{content:counter(p);width:32px;height:32px;border-radius:10px;background:var(--grad);color:#fff;font-weight:800;font-size:14px;display:grid;place-items:center}
+.pts li small{display:block;color:var(--purple);font-weight:700;font-size:12px}
+@media(prefers-color-scheme:dark){.pts li small{color:#c4b5fd}}
+.terms{margin-top:24px}
+.terms dl{margin:10px 0 0;display:grid;gap:8px}
+.terms div{background:var(--soft);border-radius:14px;padding:10px 14px}
 .terms dt{font-weight:750}
-.terms dd{margin:2px 0 0;color:var(--mut);font-size:15px}
-.prog{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:12px 0 20px}
-.prog i{display:block;height:100%;background:var(--hl);transition:width .3s}
-.kind{display:inline-block;background:var(--hl);color:#161616;border-radius:99px;padding:2px 10px;font-size:13px;font-weight:700;margin-bottom:10px}
-.q{font-size:clamp(18px,4.4vw,22px);font-weight:650;line-height:1.35;margin:0 0 16px;white-space:pre-line}
+.terms dd{margin:2px 0 0;color:var(--mut);font-size:14px}
+.prog{height:8px;background:var(--soft);border-radius:99px;overflow:hidden;margin:12px 0 18px}
+.prog i{display:block;height:100%;background:var(--grad);transition:width .3s}
+.kind{display:inline-block;background:var(--grad);color:#fff;border-radius:99px;padding:3px 12px;font-size:12px;font-weight:700;margin-bottom:10px}
+.q{font-size:clamp(18px,4.4vw,21px);font-weight:650;line-height:1.4;margin:0 0 16px;white-space:pre-line}
 .opts{display:grid;gap:10px}
-.opt{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;background:var(--bg);color:var(--ink);border:2px solid var(--line);font-weight:500;padding:12px 14px}
-.opt b{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--card);font-size:14px}
+.opt{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;background:var(--card);color:var(--ink);border:1.5px solid var(--line);font-weight:500;padding:12px 14px;box-shadow:none}
+.opt b{flex:none;width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:var(--soft);font-size:13px}
 .opt:disabled{opacity:1}
 .opt.ok{border-color:var(--ok);background:var(--okbg)}.opt.ok b{background:var(--ok);color:#fff}
 .opt.bad{border-color:var(--bad);background:var(--badbg)}.opt.bad b{background:var(--bad);color:#fff}
-.exp{margin:14px 0 0;padding:14px 16px;border-radius:12px;background:var(--card)}
-.score{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
-.big{font-size:clamp(56px,16vw,88px);font-weight:850;line-height:1;background:linear-gradient(transparent 60%,var(--hl) 60%)}
+.exp{margin:14px 0 0;padding:14px 16px;border-radius:14px;background:var(--soft)}
+.score{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.ring{width:110px;height:110px;border-radius:50%;display:grid;place-items:center;flex:none}
+.ring span{width:86px;height:86px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:26px;font-weight:850}
 .review{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:10px}
-.review li{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.tag{font-size:13px;font-weight:700}.tag.ok{color:var(--ok)}.tag.bad{color:var(--bad)}
+.review li{background:var(--soft);border-radius:14px;padding:12px 14px}
+.tag{font-size:12px;font-weight:800}.tag.ok{color:var(--ok)}.tag.bad{color:var(--bad)}
 .hist{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px}
-.hist button{width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:600;display:flex;justify-content:space-between;gap:10px}
-.hist span{color:var(--mut);font-weight:500;font-size:14px;flex:none}
+.hist button{width:100%;text-align:left;background:var(--soft);color:var(--ink);box-shadow:none;font-weight:650;display:flex;justify-content:space-between;gap:10px}
+.hist span{color:var(--mut);font-weight:500;font-size:13px;flex:none}
+.vid{display:grid;gap:14px;margin-top:14px}
+.vid canvas,.vid video{width:100%;max-width:340px;aspect-ratio:9/16;border-radius:18px;background:#111;justify-self:center;box-shadow:0 14px 34px rgba(10,8,60,.35)}
+.vprog{height:8px;background:var(--soft);border-radius:99px;overflow:hidden}
+.vprog i{display:block;height:100%;width:0;background:var(--grad)}
 .hidden{display:none!important}
-footer{padding:22px 0 36px;color:var(--mut);font-size:14px;border-top:1px solid var(--line)}
+footer{padding:8px 4px 40px;color:rgba(255,255,255,.7);font-size:13px}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
-  <h1>Yükle, <mark>özetle</mark>, kendini test et</h1>
-  <p>PDF, PowerPoint, Word, Excel veya metin dosyanı seç. Önemli noktaları çıkarıp sana bir quiz hazırlarım. İnternet gerekmez.</p>
+  <div class="brand"><img src="icon-192.png" alt=""><b>Özet &amp; Quiz</b></div>
+  <h1>Notlarını <span>özetle</span>, kendini test et</h1>
+  <p>PDF, PowerPoint, Word veya Excel dosyanı seç. Önemli noktaları çıkarır, sana quiz ve kısa bir özet videosu hazırlar. İnternet gerekmez.</p>
+  <div class="steps"><span>1 · Dosya seç</span><span>2 · Özeti oku</span><span>3 · Quiz çöz</span><span>4 · Video yap</span></div>
 </header>
 <main>
-<div id="drop" class="drop" tabindex="0" role="button" aria-label="Dosya seç">
-  <div>
-    <strong>Dosya seç</strong>
-    <span class="note">Dosyalar uygulamasından, iCloud'dan veya WhatsApp'tan kaydettiğin dosyalar</span>
-    <div class="types"><span>PDF</span><span>PPTX</span><span>DOCX</span><span>XLSX</span><span>XLS</span><span>CSV</span><span>ODT</span><span>TXT</span><span>HTML</span><span>RTF</span></div>
+<div class="panel">
+  <div id="drop" class="drop" tabindex="0" role="button" aria-label="Dosya seç">
+    <div>
+      <div class="ico"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg></div>
+      <strong>Dosya seç</strong>
+      <span class="note">Dosyalar, iCloud veya WhatsApp'tan kaydettiğin dosyalar</span>
+      <div class="types"><span>PDF</span><span>PPTX</span><span>DOCX</span><span>XLSX</span><span>XLS</span><span>CSV</span><span>ODT</span><span>TXT</span><span>HTML</span><span>RTF</span></div>
+    </div>
+  </div>
+  <input id="fi" type="file" multiple class="hidden">
+  <ul id="files" class="files"></ul>
+  <div class="bar"><button id="go" disabled>Özet çıkar</button></div>
+  <p id="cnt" class="note" style="margin:8px 0 0"></p>
+  <div id="histBox" class="hidden" style="margin-top:18px">
+    <h3>Son çalıştıkların</h3>
+    <ul id="hist" class="hist"></ul>
   </div>
 </div>
-<input id="fi" type="file" multiple class="hidden">
-<ul id="files" class="files"></ul>
-<div class="bar"><button id="go" class="hl" disabled>Özet çıkar</button><span id="cnt" class="note"></span></div>
 
-<div id="histBox" class="hidden">
-  <h3>Son çalıştıkların</h3>
-  <ul id="hist" class="hist"></ul>
-</div>
-
-<section id="sumSec" class="hidden">
+<section id="sumSec" class="panel hidden">
   <h2 id="sTitle">Özet</h2>
   <p id="sLead" class="lead"></p>
   <h3 style="margin-bottom:12px">Önemli noktalar</h3>
@@ -122,10 +145,22 @@ footer{padding:22px 0 36px;color:var(--mut);font-size:14px;border-top:1px solid 
     <label>Zorluk<select id="qD"><option value="kolay">Kolay</option><option value="orta" selected>Orta</option><option value="zor">Zor</option></select></label>
     <label>Soru tipi<select id="qT"><option value="karisik" selected>Karışık</option><option value="coktan">Çoktan seçmeli</option><option value="dy">Doğru / Yanlış</option></select></label>
   </div>
-  <div class="bar"><button id="mkQ">Quiz başlat</button><button id="cpS" class="alt">Özeti kopyala</button></div>
+  <div class="bar"><button id="mkQ">Quiz başlat</button><button id="mkV" class="alt">Video yap</button><button id="cpS" class="alt">Özeti kopyala</button></div>
 </section>
 
-<section id="qSec" class="hidden">
+<section id="vSec" class="panel hidden">
+  <h2>Özet videosu</h2>
+  <p class="sub">Özetteki başlık, önemli noktalar ve kavramlardan dikey (9:16) bir slayt videosu hazırlanır. Hazırlanırken ekranı kapatma.</p>
+  <div class="vid">
+    <canvas id="vCan" width="720" height="1280"></canvas>
+    <video id="vOut" class="hidden" controls playsinline></video>
+    <div id="vBarBox"><div class="vprog"><i id="vBar"></i></div><p class="note" id="vStat" style="margin:8px 0 0"></p></div>
+  </div>
+  <div class="bar"><button id="vSave" class="hidden">Videoyu kaydet / paylaş</button><button id="vAgain" class="alt hidden">Yeniden oluştur</button></div>
+  <a id="vDl" class="hidden" download="ozet-video.mp4">indir</a>
+</section>
+
+<section id="qSec" class="panel hidden">
   <h2>Quiz</h2>
   <div id="qStat"></div>
   <div id="qBox" class="hidden">
@@ -138,18 +173,18 @@ footer{padding:22px 0 36px;color:var(--mut);font-size:14px;border-top:1px solid 
     <div class="bar"><button id="qNext" class="hidden">Sonraki soru</button></div>
   </div>
   <div id="qRes" class="hidden">
-    <div class="score"><span class="big" id="rPct"></span><span id="rTxt" style="font-size:17px;font-weight:600"></span></div>
+    <div class="score"><div class="ring" id="rRing"><span id="rPct"></span></div><span id="rTxt" style="font-size:17px;font-weight:650;flex:1 1 200px"></span></div>
     <div class="bar">
-      <button id="rWrong" class="hl">Yanlışları tekrar çöz</button>
-      <button id="rNew">Yeni sorular</button>
+      <button id="rWrong">Yanlışları tekrar çöz</button>
+      <button id="rNew" class="alt">Yeni sorular</button>
       <button id="rSum" class="alt">Özete dön</button>
     </div>
     <ul class="review" id="rList"></ul>
   </div>
 </section>
 </main>
+<footer>Dosyalar sadece bu telefonda işlenir, hiçbir yere gönderilmez. Eski .doc ve .ppt dosyalarını önce .docx veya .pptx olarak kaydet. Taranmış (fotoğraf) PDF'lerde yazı okunamaz.</footer>
 </div>
-<footer><div class="wrap">Dosyalar sadece bu telefonda işlenir, hiçbir yere gönderilmez. Eski .doc ve .ppt dosyalarını önce .docx veya .pptx olarak kaydet. Taranmış (fotoğraf) PDF'lerde yazı okunamaz.</div></footer>
 
 <script src="engine.js"></script>
 <script>
@@ -274,7 +309,7 @@ $('hist').onclick=e=>{const b=e.target.closest('[data-h]');if(!b)return;const x=
 /* ---------- özet ---------- */
 function corpus(){return files.filter(f=>f.text).map(f=>`===== ${f.name} =====\n${f.text}`).join('\n\n')}
 function run(name,text,save){
-  docName=name;$('sumSec').classList.remove('hidden');$('qSec').classList.add('hidden');
+  docName=name;vRun++;$('sumSec').classList.remove('hidden');$('qSec').classList.add('hidden');$('vSec').classList.add('hidden');
   try{
     summary=Engine.summarize(text);
     if(save)saveH(name,text);
@@ -283,7 +318,7 @@ function run(name,text,save){
     $('sPts').innerHTML=summary.onemli_noktalar.map(p=>`<li>${p.baslik?`<small>${esc(p.baslik)}</small>`:''}${esc(p.aciklama)}</li>`).join('');
     $('sTerms').innerHTML=summary.anahtar_kavramlar.map(t=>`<div><dt>${esc(t.terim)}</dt><dd>${esc(t.tanim)}</dd></div>`).join('');
   }catch(e){$('sTitle').textContent='Özet çıkarılamadı';$('sLead').textContent=e.message;$('sPts').innerHTML='';$('sTerms').innerHTML='';summary=null}
-  $('mkQ').disabled=!summary;
+  $('mkQ').disabled=!summary;$('mkV').disabled=!summary;
   $('sumSec').scrollIntoView({behavior:'smooth'});
 }
 $('go').onclick=()=>{const ok=files.filter(f=>f.text);run(ok.map(f=>f.name).join(' + '),corpus(),true)};
@@ -330,13 +365,105 @@ function result(){
   $('qBox').classList.add('hidden');$('qRes').classList.remove('hidden');
   const ok=cur.filter((q,i)=>answers[i]===q.dogru).length,pct=Math.round(ok/cur.length*100);
   if(cur===quiz)setBest(pct);
-  $('rPct').textContent='%'+pct;
+  $('rPct').textContent='%'+pct;$('rRing').style.background=`conic-gradient(#3b82f6, #8b5cf6 ${pct}%, var(--soft) ${pct}% 100%)`;
   $('rTxt').textContent=`${cur.length} sorudan ${ok} doğru. `+(pct>=85?'Harikasın, konuya hakimsin!':pct>=60?'İyi gidiyor, yanlışlara bir göz at.':'Özete tekrar bakıp yanlışları yeniden çöz.');
   $('rWrong').classList.toggle('hidden',ok===cur.length);
   $('rList').innerHTML=cur.map((q,i)=>{const r=answers[i]===q.dogru;return `<li><div class="tag ${r?'ok':'bad'}">${i+1}. ${r?'Doğru':'Yanlış'}</div><div style="font-weight:600;margin:4px 0;white-space:pre-line">${esc(q.soru)}</div><div class="note">Doğru cevap: ${esc(q.secenekler[q.dogru])}${r?'':' · Senin cevabın: '+esc(q.secenekler[answers[i]])}</div></li>`}).join('');
   $('qSec').scrollIntoView({behavior:'smooth'});
 }
 $('rWrong').onclick=()=>start(cur.filter((q,i)=>answers[i]!==q.dogru));
+/* ---------- video ---------- */
+const vc=$('vCan'),vx=vc.getContext('2d'),W=720,H=1280;
+const FONT='-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,sans-serif';
+function wrap(t,max,size,weight){vx.font=`${weight} ${size}px ${FONT}`;const ws=String(t).split(/\s+/);const ls=[];let l='';for(const w of ws){const x=l?l+' '+w:w;if(vx.measureText(x).width>max&&l){ls.push(l);l=w}else l=x}if(l)ls.push(l);return ls}
+function fit(t,max,maxH,big,small,weight,lh=1.28){for(let s=big;s>=small;s-=2){const ls=wrap(t,max,s,weight);if(ls.length*s*lh<=maxH)return{ls,s}}const s=small;let ls=wrap(t,max,s,weight);const n=Math.floor(maxH/(s*lh));if(ls.length>n){ls=ls.slice(0,n);ls[n-1]=ls[n-1].replace(/\s*\S*$/,'')+'…'}return{ls,s}}
+function vSlides(){
+  const S=[{k:'title',t:summary.baslik}];
+  if(summary.genel_bakis)S.push({k:'text',lab:'Genel bakış',t:summary.genel_bakis});
+  summary.onemli_noktalar.forEach((p,i)=>S.push({k:'point',n:i+1,lab:p.baslik,t:p.aciklama}));
+  const ts=summary.anahtar_kavramlar.filter(t=>t.tanim);
+  for(let i=0;i<ts.length&&i<9;i+=3)S.push({k:'terms',items:ts.slice(i,i+3)});
+  S.push({k:'end'});
+  let at=0;for(const s of S){const len=s.k==='terms'?s.items.reduce((a,x)=>a+Math.min(x.tanim.length,150)+x.terim.length,0):(s.t||'').length;s.d=Math.min(10,Math.max(s.k==='title'||s.k==='end'?3.2:3.5,2.2+len*.05));s.at=at;at+=s.d}
+  return{S,total:at};
+}
+function bg(T){
+  const g=vx.createLinearGradient(0,0,W,H);g.addColorStop(0,'#1e3a8a');g.addColorStop(.55,'#3b1d8f');g.addColorStop(1,'#2e1065');vx.fillStyle=g;vx.fillRect(0,0,W,H);
+  const blob=(x,y,r,c)=>{const rg=vx.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,c);rg.addColorStop(1,'rgba(0,0,0,0)');vx.fillStyle=rg;vx.fillRect(0,0,W,H)};
+  blob(120+80*Math.sin(T*.4),220+60*Math.cos(T*.3),520,'rgba(59,130,246,.55)');
+  blob(620+70*Math.cos(T*.35),520+90*Math.sin(T*.25),480,'rgba(139,92,246,.5)');
+  blob(360+120*Math.sin(T*.2),1150,560,'rgba(76,29,149,.6)');
+}
+function rr(x,y,w,h,r){vx.beginPath();vx.moveTo(x+r,y);vx.arcTo(x+w,y,x+w,y+h,r);vx.arcTo(x+w,y+h,x,y+h,r);vx.arcTo(x,y+h,x,y,r);vx.arcTo(x,y,x+w,y,r);vx.closePath()}
+function lines(ls,x,y,s,col,weight,lh=1.28,center=false){vx.fillStyle=col;vx.font=`${weight} ${s}px ${FONT}`;vx.textAlign=center?'center':'left';ls.forEach((l,i)=>vx.fillText(l,x,y+s+i*s*lh));vx.textAlign='left';return y+ls.length*s*lh}
+function drawV(V,t){
+  bg(t);
+  const i=Math.max(0,V.S.findIndex(s=>t<s.at+s.d));const s=V.S[i<0?V.S.length-1:i];const lt=t-s.at;
+  const a=Math.min(1,lt/.45,Math.max(0,(s.d-lt)/.35));const dy=(1-Math.min(1,lt/.45))*40;
+  // üst bilgi
+  vx.globalAlpha=1;vx.fillStyle='rgba(255,255,255,.9)';vx.font=`700 26px ${FONT}`;vx.fillText('Özet & Quiz',60,96);
+  vx.fillStyle='rgba(255,255,255,.6)';vx.font=`600 24px ${FONT}`;vx.textAlign='right';vx.fillText(`${i+1} / ${V.S.length}`,W-60,96);vx.textAlign='left';
+  // ilerleme
+  vx.fillStyle='rgba(255,255,255,.18)';rr(60,H-90,W-120,8,4);vx.fill();
+  const pg=vx.createLinearGradient(60,0,W-60,0);pg.addColorStop(0,'#60a5fa');pg.addColorStop(1,'#c4b5fd');vx.fillStyle=pg;rr(60,H-90,Math.max(8,(W-120)*t/V.total),8,4);vx.fill();
+  vx.save();vx.globalAlpha=a;vx.translate(0,dy);
+  const X=60,MW=W-120;
+  if(s.k==='title'){
+    vx.fillStyle='rgba(255,255,255,.16)';rr(X,430,250,52,26);vx.fill();vx.fillStyle='#fff';vx.font=`700 24px ${FONT}`;vx.fillText('ÇALIŞMA ÖZETİ',X+28,465);
+    const f=fit(s.t,MW,360,84,48,850,1.1);lines(f.ls,X,520,f.s,'#fff',850,1.1);
+    vx.fillStyle='rgba(255,255,255,.75)';vx.font=`500 30px ${FONT}`;vx.fillText(`${summary.onemli_noktalar.length} önemli nokta · ${summary.anahtar_kavramlar.length} kavram`,X,960);
+  }else if(s.k==='text'||s.k==='point'){
+    let y=300;
+    if(s.k==='point'){const g=vx.createLinearGradient(X,y,X+96,y+96);g.addColorStop(0,'#3b82f6');g.addColorStop(1,'#8b5cf6');vx.fillStyle=g;rr(X,y,96,96,26);vx.fill();vx.fillStyle='#fff';vx.font=`850 46px ${FONT}`;vx.textAlign='center';vx.fillText(String(s.n),X+48,y+64);vx.textAlign='left';y+=136}
+    if(s.lab){const f=fit(s.lab,MW,90,34,26,700,1.2);y=lines(f.ls,X,y,f.s,'#c4b5fd',700,1.2)+24}
+    vx.fillStyle='rgba(255,255,255,.1)';rr(X-20,y-10,MW+40,H-200-y,32);vx.fill();
+    const f=fit(s.t,MW-20,H-260-y,52,30,650,1.3);lines(f.ls,X+10,y+14,f.s,'#fff',650,1.3);
+  }else if(s.k==='terms'){
+    vx.fillStyle='#c4b5fd';vx.font=`700 34px ${FONT}`;vx.fillText('Anahtar kavramlar',X,250);
+    let y=300;const bh=(H-200-y)/3-24;
+    for(const it of s.items){vx.fillStyle='rgba(255,255,255,.1)';rr(X-20,y,MW+40,bh,28);vx.fill();
+      let yy=lines(wrap(it.terim,MW-20,40,800).slice(0,1),X+10,y+18,40,'#fff',800,1.2);
+      const d=it.tanim.length>160?it.tanim.slice(0,157).replace(/\s*\S*$/,'')+'…':it.tanim;
+      const f=fit(d,MW-20,bh-90,30,22,500,1.3);lines(f.ls,X+10,yy+12,f.s,'rgba(255,255,255,.82)',500,1.3);y+=bh+24}
+  }else{
+    const f=fit('Şimdi quiz zamanı!',MW,300,80,50,850,1.1);lines(f.ls,W/2,520,f.s,'#fff',850,1.1,true);
+    vx.fillStyle='rgba(255,255,255,.78)';vx.font=`500 32px ${FONT}`;vx.textAlign='center';vx.fillText('Uygulamada soruları çöz, kendini test et.',W/2,760);vx.textAlign='left';
+  }
+  vx.restore();
+}
+let vBlob=null,vUrl=null,vRun=0;
+function pickMime(){if(!window.MediaRecorder)return null;for(const m of['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'])try{if(MediaRecorder.isTypeSupported(m))return m}catch(e){}return ''}
+async function makeVideo(){
+  if(!summary)return;
+  const run=++vRun;
+  $('vSec').classList.remove('hidden');$('vOut').classList.add('hidden');vc.classList.remove('hidden');$('vBarBox').classList.remove('hidden');
+  $('vSave').classList.add('hidden');$('vAgain').classList.add('hidden');$('mkV').disabled=true;
+  $('vSec').scrollIntoView({behavior:'smooth'});
+  const V=vSlides();const mime=pickMime();
+  let rec=null,chunks=[];
+  if(mime!==null&&vc.captureStream){try{const st=vc.captureStream(30);rec=new MediaRecorder(st,mime?{mimeType:mime,videoBitsPerSecond:4e6}:{videoBitsPerSecond:4e6});rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)}}catch(e){rec=null}}
+  $('vStat').textContent=rec?`Video hazırlanıyor (${Math.round(V.total)} saniye)...`:'Bu tarayıcı video kaydedemiyor, sadece önizleme gösteriliyor.';
+  drawV(V,0);if(rec)rec.start(500);
+  const t0=performance.now();
+  await new Promise(done=>{const step=()=>{if(run!==vRun)return done();const t=(performance.now()-t0)/1000;drawV(V,Math.min(t,V.total-.001));$('vBar').style.width=Math.min(100,t/V.total*100)+'%';if(t<V.total)requestAnimationFrame(step);else done()};requestAnimationFrame(step)});
+  if(rec){await new Promise(r=>{rec.onstop=r;rec.stop()});
+    const type=rec.mimeType||mime||'video/webm';vBlob=new Blob(chunks,{type});
+    if(vUrl)URL.revokeObjectURL(vUrl);vUrl=URL.createObjectURL(vBlob);
+    const ext=/mp4/.test(type)?'mp4':'webm';$('vDl').download='ozet-video.'+ext;$('vDl').href=vUrl;
+    $('vOut').src=vUrl;$('vOut').classList.remove('hidden');vc.classList.add('hidden');$('vBarBox').classList.add('hidden');
+    $('vSave').classList.remove('hidden');
+    $('vStat').textContent='';
+  }else{$('vStat').textContent='Önizleme bitti. Bu tarayıcı video dosyası kaydetmeyi desteklemiyor.'}
+  $('vAgain').classList.remove('hidden');$('mkV').disabled=false;
+}
+$('mkV').onclick=makeVideo;$('vAgain').onclick=makeVideo;
+$('vSave').onclick=async()=>{
+  if(!vBlob)return;
+  const name=$('vDl').download;const file=new File([vBlob],name,{type:vBlob.type});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:summary?summary.baslik:'Özet videosu'});return}}catch(e){if(e&&e.name==='AbortError')return}
+  $('vDl').click();
+};
+
 drawH();draw();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
