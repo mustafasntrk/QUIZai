@@ -77,6 +77,11 @@ select{border:1px solid var(--line);background:var(--soft);color:var(--ink);padd
 .pts li small{display:block;color:var(--purple);font-weight:700;font-size:12px}
 :root[data-theme=dark] .pts li small{color:#c4b5fd}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .pts li small{color:#c4b5fd}}
+.mini{margin:2px 0 0;display:grid;gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.mini div{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:10px;padding:7px 12px;border-top:1px solid var(--line);font-size:15px}
+.mini div:first-child{border-top:0}
+.mini dt{font-weight:700}
+.mini dd{margin:0;color:var(--mut)}
 .terms{margin-top:24px}
 .terms dl{margin:10px 0 0;display:grid;gap:8px}
 .terms div{background:var(--soft);border-radius:14px;padding:10px 14px}
@@ -350,30 +355,46 @@ async function addMedia(z,path,caption,alt,item){
   if(/\.(png|jpe?g|gif|bmp|webp|emf|wmf)$/i.test(alt)||/^(picture|resim|image|görüntü)\s*\d*$/i.test(alt))alt='';
   item.media.push({kind:mime.split('/')[0],url:URL.createObjectURL(blob),caption,alt,path});
 }
+// slayttaki her kutunun paragraflarını, yazı boyutunu ve konumunu çıkar
+function pptxShapes(xml){
+  const out=[];
+  const pText=p=>dec((p.replace(/<a:br\/>/g,'<a:t> </a:t>').replace(/<a:fld\b[\s\S]*?<\/a:fld>/g,'').match(/<a:t(?: [^>]*)?>[^<]*<\/a:t>/g)||[]).map(y=>y.replace(/<[^>]+>/g,'')).join('')).replace(/\s+/g,' ').trim();
+  for(const sp of xml.match(/<p:sp>[\s\S]*?<\/p:sp>|<p:graphicFrame>[\s\S]*?<\/p:graphicFrame>/g)||[]){
+    const ph=(sp.match(/<p:ph\b[^>]*>/)||[''])[0],type=(ph.match(/type="(\w+)"/)||[])[1]||(ph?'body':'');
+    if(/^(dt|ftr|sldNum|hdr)$/.test(type))continue;
+    const sz=Math.max(0,...(sp.match(/\bsz="(\d+)"/g)||[]).map(x=>+x.slice(4,-1)));
+    const y=+((sp.match(/<a:off x="-?\d+" y="(-?\d+)"/)||[])[1]||0);
+    let paras=[];
+    if(/<a:tbl>/.test(sp)){for(const tr of sp.match(/<a:tr\b[\s\S]*?<\/a:tr>/g)||[]){const cells=(tr.match(/<a:tc\b[\s\S]*?<\/a:tc>/g)||[]).map(c=>(c.match(/<a:p[ >][\s\S]*?<\/a:p>/g)||[]).map(pText).filter(Boolean).join(' ')).filter(Boolean);
+      if(cells.length===2)paras.push(cells[0]+' – '+cells[1]);else if(cells.length)paras.push(cells.join(', '))}}
+    else paras=(sp.match(/<a:p[ >][\s\S]*?<\/a:p>/g)||[]).map(pText).filter(Boolean);
+    if(paras.length)out.push({type,sz,y,paras});
+  }
+  return out;
+}
 async function readPptx(buf,item){
   await need('zip');const z=await JSZip.loadAsync(buf);
   const num=p=>+(p.match(/(\d+)\.xml$/)||[0,0])[1];
   const sl=Object.keys(z.files).filter(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a,b)=>num(a)-num(b));
-  const out=[];
+  const slides=[];
   for(const p of sl){
     const xml=await z.file(p).async('string');
-    // slayt başlığını ayrı satıra, maddeleri ayrı cümlelere koy
-    const ps=paras(xml,'a:p','a:t').map((t,i)=>i===0?t:(/[.!?:]$/.test(t)?t:t+'.'));
+    const shapes=pptxShapes(xml);
+    const n=z.file(`ppt/notesSlides/notesSlide${num(p)}.xml`);
+    const notes=n?paras(await n.async('string'),'a:p','a:t').filter(t=>!/^\d+$/.test(t)).join(' '):'';
+    const sd={n:num(p),shapes,notes};slides.push(sd);
     // bu slayttaki resim ve videolar
+    const title=Engine.slideTitle(sd);
     const R=await rels(z,p.replace(/slides\/(slide\d+\.xml)$/,'slides/_rels/$1.rels'));
-    const cap=`Slayt ${num(p)}`+(ps[0]?' · '+ps[0]:'');
+    const cap=`Slayt ${num(p)}`+(title?' · '+title:'');
     for(const pic of xml.match(/<p:pic>[\s\S]*?<\/p:pic>/g)||[]){
       const alt=attr(pic,'descr');
       const vid=(pic.match(/<p14:media[^>]*r:embed="([^"]+)"/)||pic.match(/<a:videoFile[^>]*r:link="([^"]+)"/)||[])[1];
       const img=(pic.match(/<a:blip[^>]*r:embed="([^"]+)"/)||[])[1];
       const id=vid||img;if(id&&R.has(id))await addMedia(z,resolvePath(p,R.get(id)),cap,alt,item);
     }
-    let s=`--- Slayt ${num(p)} ---\n`+ps.join('\n');
-    const n=z.file(`ppt/notesSlides/notesSlide${num(p)}.xml`);
-    if(n){const nt=paras(await n.async('string'),'a:p','a:t').filter(t=>!/^\d+$/.test(t)).join(' ');if(nt)s+='\n'+nt}
-    out.push(s);
   }
-  return out.join('\n\n');
+  return Engine.slidesToText(slides);
 }
 async function readDocx(buf,item){
   await need('zip');const z=await JSZip.loadAsync(buf);const f=z.file('word/document.xml');if(!f)throw new Error('Word içeriği bulunamadı');
@@ -505,9 +526,10 @@ function run(name,text,save,media){
     if(save){saveH(name,text);window.OQ&&OQ.log('ozet',{name})}
     $('sTitle').textContent=summary.baslik;
     $('sLead').textContent=summary.genel_bakis;
-    $('sPts').innerHTML=summary.onemli_noktalar.map((p,i,a)=>{const h=p.baslik&&(i===0||a[i-1].baslik!==p.baslik);return `<li><div>${h?`<small>${esc(p.baslik)}</small>`:''}${esc(p.aciklama)}</div></li>`}).join('');
+    $('sPts').innerHTML=summary.onemli_noktalar.map((p,i,a)=>{const h=p.baslik&&(i===0||a[i-1].baslik!==p.baslik);const body=p.liste?`<dl class="mini">${p.liste.map(x=>`<div><dt>${esc(x.term)}</dt><dd>${esc(x.def)}</dd></div>`).join('')}</dl>`:esc(p.aciklama);return `<li><div>${h?`<small>${esc(p.baslik)}</small>`:''}${body}</div></li>`}).join('');
     summary._imgs=curMedia.filter(m=>m.kind==='image').slice(0,4).map(m=>{const im=new Image();im.src=m.url;return{im,cap:m.caption,alt:m.alt}});
     drawMedia();
+    $('sTerms').parentElement.classList.toggle('hidden',!!summary.sozluk||!summary.anahtar_kavramlar.length);
     $('sTerms').innerHTML=summary.anahtar_kavramlar.map(t=>`<div><dt>${esc(t.terim)}</dt><dd>${esc(t.tanim)}</dd></div>`).join('');
   }catch(e){$('sTitle').textContent='Özet çıkarılamadı';$('sLead').textContent=e.message;$('sPts').innerHTML='';$('sTerms').innerHTML='';summary=null}
   $('fSec').classList.add('hidden');['mkQ','mkV','mkF','shS','pdS'].forEach(k=>$(k).disabled=!summary);if(summary)markDay();

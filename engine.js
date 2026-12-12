@@ -30,14 +30,19 @@
       for (let p of parts) {
         p = p.replace(/\u0002/g, '.').trim();
         const n = p.split(/\s+/).length;
-        if (n >= 4 && n <= 90 && /[a-zçğıöşü]/i.test(p)) out.push({ text: p, heading, idx: out.length });
+        if (n >= 3 && n <= 90 && /[a-zçğıöşü]/i.test(p)) out.push({ text: p, heading, idx: out.length });
       }
       buf = '';
     };
-    for (const l of lines) {
+    for (let li = 0; li < lines.length; li++) {
+      const l = lines[li], nx = lines[li + 1] || '';
       if (!l || /^--- (Sayfa|Slayt)/.test(l) || /^=====/.test(l)) { flush(); continue; }
+      if (/^## /.test(l)) { flush(); heading = l.slice(3).trim(); continue; }
+      // "• Terim :: anlam" sözlük satırı
+      const pm = l.match(/^•\s*(.+?) :: (.+)$/);
+      if (pm) { flush(); const term = pm[1].trim(), def = pm[2].trim(); out.push({ text: term + ': ' + def, heading, idx: out.length, pair: { term, def } }); continue; }
       const wc = l.split(/\s+/).length;
-      if (wc <= 8 && !/[.,;:]$/.test(l) && /[A-Za-zÇĞİÖŞÜçğıöşü]/.test(l) && !/^\d+$/.test(l)) { flush(); heading = l.replace(/^[\d.\-•\s]+/, ''); continue; }
+      if (wc <= 8 && !/[.,;:]$/.test(l) && /^[A-ZÇĞİÖŞÜ0-9"“(]/.test(l) && (!buf || /[.!?:]$/.test(buf)) && !/[.!?;]\s/.test(l) && !/^[a-zçğıöşü]/.test(nx) && /[A-Za-zÇĞİÖŞÜçğıöşü]/.test(l) && !/^\d+$/.test(l)) { flush(); heading = l.replace(/^[\d.\-•\s]+/, ''); continue; }
       // madde işaretli satır kendi başına bir cümle olabilir
       if (/^[•\-–*▪●○]\s*/.test(l)) { flush(); buf = l.replace(/^[•\-–*▪●○]\s*/, ''); if (!/[.!?]$/.test(buf)) buf += '.'; flush(); continue; }
       buf += (buf ? ' ' : '') + l;
@@ -99,6 +104,90 @@
     return { sents, terms, weight, surface };
   }
 
+
+  // ---------- sunum (slayt) okuma ----------
+  const WC = t => t.split(/\s+/).filter(Boolean).length;
+  // hazırlayan, editör, öğretmen, teşekkür gibi içerikle ilgisiz satırlar
+  const META = /(\b(uzm|prof|doç|doc|dr|öğr|ogr|arş|ars|yrd)\.?\s*(dr|gör|gor|üyesi|uyesi)\b|\b(editör|editor|editörler|hazırlayan|hazırlayanlar|hazırlayan(?:lar)?ın|sunan|sunanlar|sunum yapan|danışman|ders sorumlusu|dersin (?:adı|hocası|sorumlusu)|öğretim (?:üyesi|görevlisi)|öğrenci (?:no|numarası|adı)|okul numarası|prepared by|presented by|instructor|lecturer|supervisor|teşekkür(?:ler| ederim| ederiz)|dinlediğiniz|kaynakça|kaynaklar|referanslar|references|bibliography)\b|uzmanı$|@[a-z0-9-]+\.[a-z]|https?:\/\/|www\.)/i;
+  const NAMEISH = t => { const w = t.replace(/[.,]/g, ' ').split(/\s+/).filter(Boolean); return w.length >= 2 && w.length <= 6 && w.every(x => /^[A-ZÇĞİÖŞÜ]/.test(x) || /^(ve|&|-)$/.test(x)) && !/[:=→–-]\s/.test(t); };
+  const JUNK = t => /^[\d\s\-–—_.,|*•]+$/.test(t);
+  // "Terim - anlam", "Terim = anlam", "Terim → anlam", "Terim: anlam"
+  const PAIR = /^([^\-–—=→:]{2,48}?)\s*(?:\s-\s?|-\s|–|—|=|→|:)\s*(\S.*)$/;
+  const PAIR_TIGHT = /^([A-ZÇĞİÖŞÜa-zçğıöşü][^\s\-–—=→:]{2,24})-([a-zçğıöşü].*)$/; // Epifiz-uzun kemiklerin uç kısmı
+  function pairOf(t) {
+    if (/^\d/.test(t)) return null;
+    let m = t.match(PAIR) || t.match(PAIR_TIGHT); if (!m) return null;
+    const term = m[1].trim(), def = m[2].trim().replace(/^[-–—=→:]\s*/, '');
+    if (!def || WC(term) > 5 || WC(term) < 1 || term.length < 2 || /[!?]$/.test(term) || /[.]$/.test(term) && !/\b[a-zçğıöşü]{1,4}\.$/i.test(term)) return null;
+    if (VERB.test(low(term.split(/\s+/).pop())) && WC(term) > 2) return null;
+    return { term, def };
+  }
+  function tidy(t) {
+    return t.replace(/\s+/g, ' ').replace(/([a-zçğıöşüA-ZÇĞİÖŞÜ])\(/g, '$1 (').replace(/,(?=[A-Za-zÇĞİÖŞÜçğıöşü])/g, ', ').replace(/\s+([,.;:!?)])/g, '$1').replace(/\(\s+/g, '(').trim();
+  }
+  // sarılmış satırları birleştir: küçük harfle ya da parantezle devam eden satır öncekine aittir
+  function joinWrapped(ps) {
+    const out = [];
+    for (const raw of ps) {
+      const t = tidy(raw); if (!t) continue;
+      const prev = out[out.length - 1];
+      if (prev && !/[.!?:]$/.test(prev) && (/^[a-zçğıöşü]|^\((?!\d)/.test(t) || /[,;]$/.test(prev) || /\b(ve|ile|veya|ya da|ki|gibi|olan|bir)$/i.test(prev) || /^=/.test(t) && !pairOf(prev))) out[out.length - 1] = prev + ' ' + t;
+      else out.push(t);
+    }
+    return out;
+  }
+  function slideTitle(sd) {
+    const cands = sd.shapes.filter(sh => /title|ctrTitle/i.test(sh.type));
+    const pick = cands.length ? cands : sd.shapes.filter(sh => { const t = sh.paras.join(' '); return sh.paras.length <= 3 && WC(t) <= 9 && !sh.paras.some(pairOf) && !/[.!?]$/.test(t) && !JUNK(t); });
+    if (!pick.length) return '';
+    const best = [...pick].sort((a, b) => (b.sz - a.sz) || (a.y - b.y))[0];
+    if (!cands.length && pick.length > 1 && best.sz === 0) { const top = [...pick].sort((a, b) => a.y - b.y)[0]; return tidy(top.paras.join(' ')); }
+    return tidy(best.paras.join(' '));
+  }
+  function slidesToText(slides) {
+    const out = []; let lastTitle = null;
+    const DROP_SLIDE = /^(teşekkür|tesekkur|dinlediğiniz|kaynak|kaynakça|kaynaklar|referanslar|references|bibliography|sorular|soru[\s-]*cevap|q\s*&\s*a|thank)/i;
+    slides.forEach((sd, si) => {
+      let title = slideTitle(sd);
+      if (DROP_SLIDE.test(title)) return;
+      if (META.test(title) || (si === 0 && NAMEISH(title))) title = '';
+      const lines = []; const metaSlide = sd.shapes.some(sh => sh.paras.some(p => META.test(p)));
+      for (const sh of sd.shapes) {
+        const own = tidy(sh.paras.join(' '));
+        if (own === title) continue;
+        let ps = joinWrapped(sh.paras).filter(p => !JUNK(p) && !META.test(p));
+        // ilk slaytlarda ve künye slaytlarında isim satırlarını at
+        if (metaSlide || si === 0) ps = ps.filter(p => !NAMEISH(p) && WC(p) >= 4);
+        if (!ps.length) continue;
+        const pairs = ps.map(pairOf);
+        const nPair = pairs.filter(Boolean).length;
+        if (nPair >= 2 && nPair >= ps.length * 0.5) {
+          ps.forEach((p, i) => {
+            let pr = pairs[i];
+            if (!pr && /^=/.test(p) && title) pr = { term: title, def: p.replace(/^=\s*/, '') };
+            if (!pr && WC(p) >= 2 && WC(p) <= 4 && !/[.!?]$/.test(p)) { const w = p.split(/\s+/); pr = { term: w[0], def: w.slice(1).join(' ') }; }
+            if (pr) lines.push('• ' + pr.term + ' :: ' + pr.def.replace(/[.]$/, '')); else lines.push('• ' + p);
+          });
+        } else if (ps.every(p => WC(p) <= 6 && !/[.!?]$/.test(p))) {
+          // kısa maddeler: başlıkla birlikte tek bir liste cümlesi
+          let label = title, items = ps;
+          if (ps.length > 1 && (/:$/.test(ps[0]) || /^\d+\.\s/.test(ps[0]))) { label = (title ? title + ', ' : '') + ps[0].replace(/:$/, '').replace(/^\d+\.\s*/, ''); items = ps.slice(1); }
+          if (items.length === 1 && pairs[ps.indexOf(items[0])]) { const pr = pairs[ps.indexOf(items[0])]; lines.push('• ' + pr.term + ' :: ' + pr.def); continue; }
+          items = items.map(x => x.replace(/^\d+\.\s*/, ''));
+          lines.push('• ' + (label ? label + ' :: ' : '') + items.join(', '));
+        } else {
+          ps.forEach((p, i) => { const pr = pairs[i]; if (pr && WC(pr.def) <= 8) lines.push('• ' + pr.term + ' :: ' + pr.def.replace(/[.]$/, '')); else lines.push('• ' + (/[.!?:]$/.test(p) ? p : p + '.')); });
+        }
+      }
+      if (sd.notes) lines.push(sd.notes);
+      if (!lines.length && !title) return;
+      const head = title && title !== lastTitle ? '## ' + title : '';
+      if (title) lastTitle = title;
+      out.push(`--- Slayt ${sd.n} ---` + (head ? '\n' + head : '') + (lines.length ? '\n' + lines.join('\n') : ''));
+    });
+    return out.join('\n\n');
+  }
+
   const jacc = (a, b) => { let i = 0; for (const x of a) if (b.has(x)) i++; return i / (a.size + b.size - i || 1); };
 
   function pickTop(sents, k) {
@@ -125,10 +214,11 @@
   }
 
   // Belgenin her bölümünü kapsayan, sırayı koruyan seçim
-  function selectCovering(A) {
+  function selectCovering(list) {
     const secs = []; let cur = null;
-    A.sents.forEach(s => { if (!cur || cur.heading !== s.heading) { cur = { heading: s.heading, items: [] }; secs.push(cur); } cur.items.push(s); });
-    const n = A.sents.length;
+    list.forEach(s => { if (!cur || cur.heading !== s.heading) { cur = { heading: s.heading, items: [] }; secs.push(cur); } cur.items.push(s); });
+    const n = list.length;
+    if (n <= 30) return [...list].sort((a, b) => a.idx - b.idx);
     const target = Math.min(40, Math.max(8, Math.round(n * 0.75)));
     const chosen = [];
     for (const sec of secs) {
@@ -143,24 +233,37 @@
   function summarize(text) {
     const A = analyze(text);
     if (A.sents.length < 2) throw new Error('Dosyada özetlenecek kadar metin bulunamadı');
-    const top = selectCovering(A);
-    const overview = pickTop(A.sents, Math.min(3, A.sents.length)).sort((a, b) => a.idx - b.idx).map(s => s.text).join(' ');
-    const termList = A.terms.slice(0, 12).map(t => {
+    const isShortPair = s => s.pair && s.pair.def.length <= 70;
+    const prose = A.sents.filter(s => !isShortPair(s));
+    // kısa terim-anlam çiftleri: bölüm bölüm, hiçbirini atlamadan listele
+    const groups = []; let g = null;
+    A.sents.filter(isShortPair).forEach(s => {
+      const same = g && g.heading === s.heading && g.items.find(x => low(x.term) === low(s.pair.term));
+      if (same) { if (!low(same.def).includes(low(s.pair.def))) same.def += '; ' + s.pair.def; return; }
+      if (!g || g.heading !== s.heading || g.items.length >= 8) { g = { heading: s.heading, idx: s.idx, items: [] }; groups.push(g); } g.items.push({ ...s.pair }); });
+    const top = [...selectCovering(prose).map(s => ({ idx: s.idx, baslik: s.heading || '', aciklama: s.text })),
+      ...groups.map(x => ({ idx: x.idx, baslik: x.heading || '', aciklama: x.items.map(p => p.term + ': ' + p.def).join(' · '), liste: x.items }))].sort((a, b) => a.idx - b.idx);
+    const heads = []; for (const s of A.sents) if (s.heading && !heads.includes(s.heading)) heads.push(s.heading);
+    const lead = pickTop(prose.length >= 2 ? prose : A.sents, Math.min(2, prose.length || A.sents.length)).sort((a, b) => a.idx - b.idx).map(s => s.text).join(' ');
+    const overview = heads.length >= 4 ? 'Bu dosyada şu konular var: ' + heads.slice(0, 14).join(', ') + (heads.length > 14 ? ' ve diğerleri' : '') + '. ' + lead : pickTop(A.sents, Math.min(3, A.sents.length)).sort((a, b) => a.idx - b.idx).map(s => s.text).join(' ');
+    const pairs = []; const seenT = new Set();
+    for (const s of A.sents) if (s.pair) { const k = low(s.pair.term); const ex = pairs.find(x => low(x.terim) === k);
+      if (!ex) pairs.push({ terim: s.pair.term, tanim: s.pair.def, bolum: s.heading || '' }); else if (!low(ex.tanim).includes(low(s.pair.def))) ex.tanim += '; ' + s.pair.def; }
+    const termList = pairs.length >= 4 ? pairs.slice(0, 120) : A.terms.slice(0, 12).map(t => {
       const ss = A.sents.filter(s => s.stems.has(t.st)).sort((a, b) => b.score - a.score);
       const starts = s => low(s.text).startsWith(t.st);
       const DEF = /(denir|tanımlanır|adı verilir|olarak bilinir|anlamına gelir|demektir|ifade eder|is defined|refers to|means|d[ıiuü]r\.$|t[ıiuü]r\.$)/i;
       const def = ss.find(s => starts(s) && DEF.test(s.text)) || ss.find(starts) || ss.find(s => /(denir|tanımlanır|adı verilir|olarak bilinir|anlamına gelir|demektir|ifade eder|is defined|refers to|means)/i.test(s.text)) || ss[0];
       return { terim: /^[a-zçğıöşü]/.test(t.word) ? cap(t.word) : t.word, tanim: def ? def.text : '' };
     });
-    const heads = {};
-    for (const s of A.sents) if (s.heading) heads[s.heading] = (heads[s.heading] || 0) + s.score;
     const firstH = A.sents.find(s => s.heading);
     const title = firstH ? [firstH.heading] : null;
     return {
       baslik: title ? title[0] : (A.terms[0] ? cap(A.terms[0].word) + ' özeti' : 'Özet'),
       genel_bakis: overview,
-      onemli_noktalar: top.map(s => ({ baslik: s.heading || '', aciklama: s.text })),
+      onemli_noktalar: top.map(({ idx, ...x }) => x),
       anahtar_kavramlar: termList,
+      sozluk: pairs.length >= 4,
       _A: A
     };
   }
@@ -191,7 +294,7 @@
     const termStems = new Set(A.terms.slice(0, 60).map(t => t.st));
     const allWordsByStem = A.surface;
     // aday cümleler: en yüksek puanlılar
-    const ranked = [...A.sents].filter(s => s.text.length < 320).sort((a, b) => b.score - a.score);
+    const ranked = [...A.sents].filter(s => s.text.length < 320 && !s.pair).sort((a, b) => b.score - a.score);
     const poolSize = zorluk === 'kolay' ? Math.max(n * 2, 12) : zorluk === 'zor' ? Math.max(n * 5, 40) : Math.max(n * 3, 25);
     const pool = shuffle(ranked.slice(0, poolSize), r).sort((a, b) => b.score - a.score * (0.6 + r() * 0.8));
     const used = new Set(); const qs = [];
@@ -272,8 +375,37 @@
       return { tur: 'Kavram', soru: `"${t.terim}" kavramıyla ilgili olan ifade hangisidir?`, secenekler: opts.map(o => mask(o.tanim, o.terim)), dogru: opts.indexOf(t), aciklama: t.tanim };
     }
 
+    // terim-anlam çiftlerinden soru
+    const PR = A.sents.filter(s => s.pair && s.pair.def.length <= 120).map(s => ({ ...s.pair, heading: s.heading }));
+    const PRu = []; for (const x of PR) { const ex = PRu.find(y => low(y.term) === low(x.term)); if (!ex) PRu.push({ ...x }); else if (!low(ex.def).includes(low(x.def))) ex.def += '; ' + x.def; }
+    function pairQ() {
+      const cand = shuffle(PRu.filter(x => !used.has('p:' + x.term)), r);
+      for (const x of cand) {
+        const others = PRu.filter(o => o !== x && low(o.def) !== low(x.def) && low(o.term) !== low(x.term));
+        const near = shuffle(others.filter(o => o.heading === x.heading), r), far = shuffle(others.filter(o => o.heading !== x.heading), r);
+        const pool3 = [...near, ...far].slice(0, 3); if (pool3.length < 3) continue;
+        used.add('p:' + x.term);
+        const expl = `${x.term}: ${x.def}`;
+        if (tip === 'dy') {
+          const truth = r() < 0.5, d = truth ? x.def : pool3[0].def;
+          return { tur: 'Doğru / Yanlış', soru: `Bu eşleşme doğru mu?\n\n${x.term}: ${d}`, secenekler: ['Doğru', 'Yanlış'], dogru: truth ? 0 : 1, aciklama: truth ? 'Evet. ' + expl : 'Doğrusu: ' + expl, kaynak: x.heading };
+        }
+        if (r() < 0.4 && WC(x.def) <= 6) {
+          const opts = shuffle([x.term, ...pool3.map(o => o.term)], r);
+          return { tur: 'Terim', soru: `"${x.def}" hangi terimin karşılığıdır?`, secenekler: opts, dogru: opts.indexOf(x.term), aciklama: expl, kaynak: x.heading };
+        }
+        const opts = shuffle([x.def, ...pool3.map(o => o.def)], r);
+        return { tur: 'Terim', soru: `"${x.term}" ne anlama gelir?`, secenekler: opts, dogru: opts.indexOf(x.def), aciklama: expl, kaynak: x.heading };
+      }
+      return null;
+    }
+    if (PRu.length >= 4) {
+      const share = PRu.length / (PRu.length + ranked.length);
+      const k = Math.round(n * Math.min(0.75, Math.max(0.35, share)));
+      for (let i = 0; i < k && qs.length < n; i++) { const q = pairQ(); if (!q) break; qs.push(q); }
+    }
     const kinds = tip === 'dy' ? [tf] : tip === 'coktan' ? [cloze, cloze, which] : [cloze, tf, cloze, which, tf];
-    let defs = tip === 'dy' ? 0 : Math.round(n / 6);
+    let defs = tip === 'dy' || PRu.length >= 4 ? 0 : Math.round(n / 6);
     for (let d = 0; d < defs && qs.length < n; d++) { const q = defQ(); if (q) qs.push(q); }
     let ki = 0;
     for (const s of pool) {
@@ -283,9 +415,10 @@
       for (let t = 0; t < kinds.length && !q; t++) q = kinds[(ki + t) % kinds.length](s);
       if (q) { qs.push(q); used.add(s.text); ki++; }
     }
+    while (qs.length < n && PRu.length >= 4) { const q = pairQ(); if (!q) break; qs.push(q); }
     if (qs.length < n) for (const s of ranked) { if (qs.length >= n) break; if (used.has(s.text)) continue; const q = cloze(s) || tf(s); if (q) { qs.push(q); used.add(s.text); } }
     return shuffle(qs, r);
   }
 
-  root.Engine = { summarize, build, segment };
+  root.Engine = { summarize, build, segment, slidesToText, slideTitle };
 })(typeof window !== 'undefined' ? window : globalThis);
