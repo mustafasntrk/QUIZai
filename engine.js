@@ -248,7 +248,7 @@
       ...groups.map(x => ({ idx: x.idx, baslik: x.heading || '', aciklama: x.items.map(p => p.term + ': ' + p.def).join(' · '), liste: x.items }))].sort((a, b) => a.idx - b.idx);
     const heads = []; for (const s of A.sents) if (s.heading && !heads.includes(s.heading)) heads.push(s.heading);
     const lead = pickTop(prose.length >= 2 ? prose : A.sents, Math.min(2, prose.length || A.sents.length)).sort((a, b) => a.idx - b.idx).map(s => s.text).join(' ');
-    const overview = heads.length >= 4 ? 'Bu dosyada şu konular var: ' + heads.slice(0, 14).join(', ') + (heads.length > 14 ? ' ve diğerleri' : '') + '. ' + lead : pickTop(A.sents, Math.min(3, A.sents.length)).sort((a, b) => a.idx - b.idx).map(s => s.text).join(' ');
+    const overview = heads.length >= 4 ? 'Bu dosyada şu konular var. ' + heads.slice(0, 14).join(', ') + (heads.length > 14 ? ' ve diğerleri' : '') + '. ' + lead : pickTop(A.sents, Math.min(3, A.sents.length)).sort((a, b) => a.idx - b.idx).map(s => s.text).join(' ');
     const pairs = []; const seenT = new Set();
     for (const s of A.sents) if (s.pair) { const k = low(s.pair.term); const ex = pairs.find(x => low(x.terim) === k);
       if (!ex) pairs.push({ terim: s.pair.term, tanim: s.pair.def, bolum: s.heading || '' }); else if (!low(ex.tanim).includes(low(s.pair.def))) ex.tanim += '; ' + s.pair.def; }
