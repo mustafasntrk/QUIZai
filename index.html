@@ -709,12 +709,18 @@ function placeMedia(){
 }
 // her slaytın görselleri, o slaytın yazısının hemen üstünde (aynı başlık içinde)
 function mediaPlan(P,byHead){
-  const done=new Set(),before=new Map(),after=new Map();
-  const lastIdx=new Map();P.forEach((p,i)=>{if(p.baslik)lastIdx.set(p.baslik,i)});
-  P.forEach((p,i)=>{const list=(p.baslik&&byHead.get(p.baslik))||[];
-    const take=list.filter(m=>!done.has(m)&&(!m.slide||!p.slayt||m.slide<=p.slayt));take.forEach(m=>done.add(m));if(take.length)before.set(i,take);
-    const end=i===P.length-1||P[i+1].baslik!==p.baslik;
-    if(end){const rest=list.filter(m=>!done.has(m)&&(lastIdx.get(p.baslik)===i||m.slide&&p.slayt&&Math.floor(m.slide/10000)===Math.floor(p.slayt/10000)&&m.slide<(P[i+1]&&P[i+1].slayt||1e12)));rest.forEach(m=>done.add(m));if(rest.length)after.set(i,rest)}});
+  // kural: görsel daima ilgili yazının ÜSTÜNDE. Görselin slaytında (ya da sonrasında) gelen ilk yazının üstüne,
+  // yazısı olmayan son slaytların görselleri ise o başlığın son yazısının üstüne konur.
+  const before=new Map(),after=new Map();
+  for(const [hd,list] of byHead){
+    const idx=P.map((p,i)=>p.baslik===hd?i:-1).filter(i=>i>=0);if(!idx.length)continue;
+    for(const m of list){
+      const file=m.slide?Math.floor(m.slide/10000):0;
+      let k=idx.find(i=>!m.slide||!P[i].slayt||P[i].slayt>=m.slide&&Math.floor(P[i].slayt/10000)===file);
+      if(k===undefined){const same=idx.filter(i=>P[i].slayt&&Math.floor(P[i].slayt/10000)===file);k=same.length?same[same.length-1]:idx[idx.length-1]}
+      if(!before.has(k))before.set(k,[]);before.get(k).push(m)}
+  }
+  for(const l of before.values())l.sort((a,b)=>(a.slide||0)-(b.slide||0));
   return{before,after};
 }
 function pointsHtml(){
