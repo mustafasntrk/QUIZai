@@ -190,12 +190,26 @@ select{border:1px solid var(--line);background:var(--soft);color:var(--ink);padd
 .trend svg{display:block;width:100%;height:auto;overflow:visible}
 .trend .note{margin:4px 0 0}
 .done{text-align:center;padding:26px 10px}
+.chk{display:flex;align-items:flex-start;gap:10px;margin:12px 0 0;padding:12px 14px;border-radius:14px;background:var(--soft);font-size:15px;font-weight:600;cursor:pointer}
+.chk input{width:22px;height:22px;margin:1px 0 0;flex:none;accent-color:#7c3aed}
+.chk small{display:block;color:var(--mut);font-weight:500;font-size:13px;margin-top:2px}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.toc a{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;background:var(--soft);color:var(--ink);text-decoration:none;font-size:14px;font-weight:650;border:1px solid var(--line)}
+.toc a b{display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:var(--grad);color:#fff;font-size:12px}
+.part{margin:0 0 26px;padding:0 0 22px;border-bottom:1px solid var(--line);scroll-margin-top:16px}
+.part:last-child{border-bottom:0;padding-bottom:0}
+.parth{display:flex;align-items:center;gap:12px;margin:0 0 4px}
+.parth .pn{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--grad);color:#fff;font-weight:850;font-size:17px}
+.parth h3{font-size:20px;margin:0;overflow-wrap:anywhere}
+.parth small{display:block;color:var(--mut);font-size:13px;overflow-wrap:anywhere}
+.part .lead{margin:12px 0 16px}
 @media print{
  html,body{background:#fff!important;color:#000}
  :root{--card:#fff;--ink:#111;--mut:#444;--line:#ccc;--soft:#f3f3f7}
  header,#auth,#admin,#appMain>*:not(#sumSec),.wrap>footer,.wrap>p,#lb,.grid3,#sumSec .bar,#sMedia .note{display:none!important}
  #appMain,#sumSec{display:block!important}
  .panel{box-shadow:none;padding:0;border-radius:0}
+ .part{break-inside:auto}.parth{break-after:avoid}.toc{display:none!important}
  .pts li{break-inside:avoid}.terms div,.gal figure{break-inside:avoid}
  .pts li::before{-webkit-print-color-adjust:exact;print-color-adjust:exact}
  .gal{grid-template-columns:repeat(3,1fr)}
@@ -263,7 +277,8 @@ footer{padding:8px 4px 40px;color:rgba(255,255,255,.7);font-size:13px}
   </div>
   <input id="fi" type="file" multiple class="hidden">
   <ul id="files" class="files"></ul>
-  <div class="bar"><button id="go" disabled>Özet çıkar</button></div>
+  <label id="bulkBox" class="chk hidden"><input type="checkbox" id="bulk"><span>Toplu özet<small>Her dosya kendi başlığıyla ayrı özetlenir. Quiz ve bilgi kartları tüm dosyalardan ortak hazırlanır.</small></span></label>
+  <div class="bar"><button id="go" disabled>Özet çıkar</button><button id="bulkAdd" class="alt">Toplu ekle</button></div>
   <p id="cnt" class="note" style="margin:8px 0 0"></p>
   <div id="histBox" class="hidden" style="margin-top:18px">
     <h3>Son çalıştıkların</h3>
@@ -274,9 +289,11 @@ footer{padding:8px 4px 40px;color:rgba(255,255,255,.7);font-size:13px}
 <section id="sumSec" class="panel hidden">
   <h2 id="sTitle">Özet</h2>
   <p id="sLead" class="lead"></p>
-  <h3 style="margin-bottom:12px">Önemli noktalar</h3>
+  <nav id="sToc" class="toc hidden" aria-label="Konular"></nav>
+  <div id="sOne"><h3 style="margin-bottom:12px">Önemli noktalar</h3>
   <ol id="sPts" class="pts"></ol>
-  <div class="terms"><h3>Anahtar kavramlar</h3><dl id="sTerms"></dl></div>
+  <div class="terms"><h3>Anahtar kavramlar</h3><dl id="sTerms"></dl></div></div>
+  <div id="sParts" class="hidden" style="margin-top:20px"></div>
   <div id="sMedia" class="hidden" style="margin-top:24px"><h3>Dosyadaki görseller ve videolar</h3><p class="note" style="margin:4px 0 10px">Dosyanın içinden alındı. Büyütmek için resme dokun.</p><div class="gal" id="sGal"></div></div>
   <div class="grid3">
     <label>Soru sayısı<select id="qN"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></label>
@@ -675,7 +692,10 @@ function draw(){
   $('files').innerHTML=files.map((f,i)=>`<li><span class="nm">${esc(f.name)}</span><span class="st ${f.err?'err':''}">${esc(f.err||f.st||(f.text!=null?`${f.text.length.toLocaleString('tr-TR')} karakter okundu${f.media&&f.media.length?` · ${f.media.length} görsel/video`:''}`:''))}</span><button class="alt" data-rm="${i}">Kaldır</button></li>`).join('');
   const ok=files.filter(f=>f.text),busy=files.some(f=>f.text==null&&!f.err);
   $('go').disabled=!ok.length||busy;
-  $('cnt').textContent=ok.length?`${ok.length} dosya hazır`:'';
+  const bk=$('bulk').checked&&ok.length>=2;
+  $('bulkBox').classList.toggle('hidden',files.length<2&&!$('bulk').checked);
+  $('go').textContent=bk?'Toplu özet çıkar':'Özet çıkar';
+  $('cnt').textContent=ok.length?`${ok.length} dosya hazır`+(bk?' · her biri ayrı konu olarak özetlenecek':$('bulk').checked?' · toplu özet için en az 2 dosya ekle':''):'';
 }
 async function add(list){
   for(const f of list){
@@ -689,6 +709,8 @@ const drop=$('drop'),fi=$('fi');
 drop.onclick=()=>fi.click();
 drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click()}};
 fi.onchange=()=>{add([...fi.files]);fi.value=''};
+$('bulkAdd').onclick=()=>{$('bulk').checked=true;draw();fi.click()};
+$('bulk').onchange=draw;
 ['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
 ['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
 drop.addEventListener('drop',e=>add([...e.dataTransfer.files]));
@@ -697,32 +719,34 @@ $('files').onclick=e=>{const i=e.target.dataset.rm;if(i!=null){files.splice(+i,1
 /* ---------- geçmiş ---------- */
 const HK='ozetquiz.gecmis.v1';
 const getH=()=>{try{return JSON.parse(localStorage.getItem(HK))||[]}catch(e){return[]}};
-function saveH(name,text){
-  const old=getH().find(x=>x.name===name)||{};let h=getH().filter(x=>x.name!==name);h.unshift({name,text:text.slice(0,400000),at:Date.now(),best:old.best??null,scores:old.scores||[]});
+function saveH(name,text,bulk){
+  const old=getH().find(x=>x.name===name)||{};let h=getH().filter(x=>x.name!==name);h.unshift({name,text:text.slice(0,400000),at:Date.now(),best:old.best??null,scores:old.scores||[],bulk:!!bulk});
   for(let n=6;n>0;n--){try{localStorage.setItem(HK,JSON.stringify(h.slice(0,n)));break}catch(e){}}
   drawH();
 }
 function setBest(p){const h=getH();const x=h.find(x=>x.name===docName);if(x){x.best=Math.max(x.best??0,p);x.scores=[...(x.scores||[]),{at:Date.now(),p}].slice(-20);try{localStorage.setItem(HK,JSON.stringify(h))}catch(e){}}drawH()}
 function drawH(){
   const h=getH();$('histBox').classList.toggle('hidden',!h.length);
-  $('hist').innerHTML=h.map((x,i)=>`<li><button data-h="${i}"><span style="color:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px">${esc(x.name)}</span><span>${x.best!=null?'En iyi %'+x.best:new Date(x.at).toLocaleDateString('tr-TR')}</span></button><button class="del" data-del="${i}" aria-label="${esc(x.name)} kaydını sil" title="Listeden kaldır"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button></li>`).join('');
+  $('hist').innerHTML=h.map((x,i)=>`<li><button data-h="${i}"><span style="color:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px">${esc(x.name)}</span><span>${x.bulk?'Toplu · ':''}${x.best!=null?'En iyi %'+x.best:new Date(x.at).toLocaleDateString('tr-TR')}</span></button><button class="del" data-del="${i}" aria-label="${esc(x.name)} kaydını sil" title="Listeden kaldır"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button></li>`).join('');
 }
-$('hist').onclick=e=>{const d=e.target.closest('[data-del]');if(d){const h=getH();const gone=h[+d.dataset.del];if(gone)VDB.dropName(gone.name);h.splice(+d.dataset.del,1);try{localStorage.setItem(HK,JSON.stringify(h))}catch(e){}drawH();return}const b=e.target.closest('[data-h]');if(!b)return;const x=getH()[+b.dataset.h];if(x)run(x.name,x.text,false)};
+$('hist').onclick=e=>{const d=e.target.closest('[data-del]');if(d){const h=getH();const gone=h[+d.dataset.del];if(gone)VDB.dropName(gone.name);h.splice(+d.dataset.del,1);try{localStorage.setItem(HK,JSON.stringify(h))}catch(e){}drawH();return}const b=e.target.closest('[data-h]');if(!b)return;const x=getH()[+b.dataset.h];if(!x)return;if(x.bulk){const P=splitCorpus(x.text);if(P.length>=2)return runBulk(x.name,P,false)}run(x.name,x.text,false)};
 
 /* ---------- özet ---------- */
 function corpus(){return files.filter(f=>f.text).map(f=>`===== ${f.name} =====\n${f.text}`).join('\n\n')}
-let curMedia=[];
+// "===== ad =====" satırlarından dosyaları geri ayır (geçmişten toplu açarken)
+function splitCorpus(t){const out=[];let cur=null;for(const l of String(t).split('\n')){const m=l.match(/^===== (.+) =====$/);if(m){cur={name:m[1],text:''};out.push(cur)}else if(cur)cur.text+=l+'\n'}return out.map(p=>({name:p.name,text:p.text.trim(),media:[]})).filter(p=>p.text.length>=40)}
+let curMedia=[],allMedia=[];
 function drawMedia(){
   const rest=curMedia.filter(m=>!(curMedia._inline&&curMedia._inline.has(m)));
   $('sMedia').classList.toggle('hidden',!rest.length);
-  $('sGal').innerHTML=curMedia.map((m,i)=>{if(!rest.includes(m))return '';const cap=`<figcaption><b>${esc(m.caption)}</b>${m.alt?esc(m.alt):''}</figcaption>`;
+  $('sGal').innerHTML=curMedia.map((m,i)=>{if(!rest.includes(m))return '';i=allMedia.indexOf(m);const cap=`<figcaption><b>${esc(m.caption)}</b>${m.alt?esc(m.alt):''}</figcaption>`;
     if(m.kind==='image')return `<figure><img src="${m.url}" alt="${esc(m.alt||m.caption)}" loading="lazy" data-lb="${i}">${cap}</figure>`;
     if(m.kind==='video')return `<figure><video src="${m.url}" controls playsinline preload="metadata"></video>${cap}</figure>`;
     return `<figure><div class="unsup">Video bu biçimde telefonda oynatılamıyor<br>(${esc(m.name)})</div>${cap}</figure>`}).join('');
 }
-$('sPts').onclick=$('sGal').onclick=e=>{const i=e.target.dataset&&e.target.dataset.lb;if(i==null)return;const m=curMedia[+i];
+$('sPts').onclick=$('sGal').onclick=$('sParts').onclick=e=>{const i=e.target.dataset&&e.target.dataset.lb;if(i==null)return;const m=allMedia[+i];if(!m)return;
   const d=document.createElement('div');d.id='lb';d.innerHTML=`<div><img src="${m.url}" alt=""><p>${esc(m.caption)}${m.alt?' · '+esc(m.alt):''}</p></div>`;const close=()=>{d.remove();removeEventListener('keydown',k)},k=e=>{if(e.key==='Escape')close()};d.onclick=close;addEventListener('keydown',k);document.body.appendChild(d)};
-function figHtml(list,label){return `<li class="figs">${label?`<small class="figh">${esc(label)}</small>`:''}<div class="figrow">${list.map(m=>{const i=curMedia.indexOf(m),cap=`<figcaption>${esc(m.caption)}${m.alt?' · '+esc(m.alt):''}</figcaption>`;
+function figHtml(list,label){return `<li class="figs">${label?`<small class="figh">${esc(label)}</small>`:''}<div class="figrow">${list.map(m=>{const i=allMedia.indexOf(m),cap=`<figcaption>${esc(m.caption)}${m.alt?' · '+esc(m.alt):''}</figcaption>`;
   return m.kind==='image'?`<figure><img src="${m.url}" alt="${esc(m.alt||m.caption)}" loading="lazy" data-lb="${i}">${cap}</figure>`:m.kind==='video'?`<figure><video src="${m.url}" controls playsinline preload="metadata"></video>${cap}</figure>`:''}).join('')}</div></li>`}
 // Word/PDF/ODT görselleri: başlığı özette yoksa, bulunduğu yerdeki noktaya bağla
 function placeMedia(){
@@ -759,7 +783,7 @@ function pointsHtml(){
   const og=new Map();curMedia.filter(m=>ok(m)&&!m.flat&&m.slide&&!heads.has(m.heading)).forEach(m=>{if(!og.has(m.heading))og.set(m.heading,[]);og.get(m.heading).push(m)});
   const orph=[...og].map(([hd,list])=>({hd,list,sl:list[0].slide})).sort((a,b)=>a.sl-b.sl);
   const at=new Map();curMedia.filter(m=>m._at!=null&&m.kind!=='unsup').forEach(m=>{if(!at.has(m._at))at.set(m._at,[]);at.get(m._at).push(m)});
-  curMedia._inline=new Set([...[...byHead.values()].flat(),...orph.flatMap(o=>o.list),...[...at.values()].flat()]);
+  curMedia._inline=new Set([...(curMedia._inline||[]),...[...byHead.values()].flat(),...orph.flatMap(o=>o.list),...[...at.values()].flat()]);
   const grpSlide=i=>{let k=i,m=1e9;while(k<P.length&&P[k].baslik===P[i].baslik){if(P[k].slayt)m=Math.min(m,P[k].slayt);k++}return m};
   let h='',oi=0;const MP=mediaPlan(P,byHead);
   P.forEach((p,i)=>{const first=i===0||P[i-1].baslik!==p.baslik;
@@ -775,7 +799,7 @@ function pointsHtml(){
   return h;
 }
 function run(name,text,save,media){
-  curMedia=media||[];
+  curMedia=media||[];allMedia=curMedia;showBulk(false);
   docName=name;docKey=name+'#'+textHash(text);vRun++;if(window.speechSynthesis)speechSynthesis.cancel();resetVideo();$('sumSec').classList.remove('hidden');$('qSec').classList.add('hidden');$('vSec').classList.add('hidden');
   try{
     summary=Engine.summarize(text);
@@ -791,8 +815,53 @@ function run(name,text,save,media){
   $('fSec').classList.add('hidden');['mkQ','mkV','mkF','shS','pdS'].forEach(k=>$(k).disabled=!summary);if(summary){markDay();loadSavedVideo()}
   $('sumSec').scrollIntoView({behavior:'smooth'});
 }
-$('go').onclick=()=>{const ok=files.filter(f=>f.text);ok.forEach((f,fi)=>(f.media||[]).forEach(m=>{if(m.ls===undefined)m.ls=m.slide||0;m.slide=m.ls?(fi+1)*10000+m.ls:0}));run(ok.map(f=>f.name).join(' + '),corpus(),true,ok.flatMap(f=>f.media||[]))};
-function sumText(){return `${summary.baslik}\n\n${summary.genel_bakis}\n\nÖnemli noktalar:\n`+summary.onemli_noktalar.map((p,i)=>`${i+1}. ${p.aciklama}`).join('\n')+(summary.anahtar_kavramlar.length?`\n\nAnahtar kavramlar:\n`+summary.anahtar_kavramlar.map(k=>`- ${k.terim}${k.tanim?': '+k.tanim:''}`).join('\n'):'')+'\n\nQUIZai ile hazırlandı'}
+/* ---------- toplu özet: her dosya ayrı konu, quiz ve kartlar ortak ---------- */
+const short=(t,n=38)=>{t=String(t||'');return t.length>n?t.slice(0,n-1).replace(/\s+\S*$/,'')+'…':t};
+function showBulk(on){$('sOne').classList.toggle('hidden',on);$('sParts').classList.toggle('hidden',!on);$('sToc').classList.toggle('hidden',!on);if(!on){$('sParts').innerHTML='';$('sToc').innerHTML=''}}
+function runBulk(name,parts,save){
+  const text=parts.map(p=>`===== ${p.name} =====\n${p.text}`).join('\n\n');
+  docName=name;docKey=name+'#'+textHash(text);vRun++;if(window.speechSynthesis)speechSynthesis.cancel();resetVideo();
+  ['qSec','vSec','fSec'].forEach(k=>$(k).classList.add('hidden'));$('sumSec').classList.remove('hidden');showBulk(true);
+  const ok=[],bad=[];
+  parts.forEach(p=>{try{
+    const sum=Engine.summarize(`===== ${p.name} =====\n${p.text}`),fn=ok.length+1;
+    if(sum.tahmini_baslik)sum.baslik=p.name.replace(/\.[^.]{1,5}$/,'').replace(/[_]+/g,' ').trim().replace(/^./,c=>c.toLocaleUpperCase('tr'))||sum.baslik;
+    sum.onemli_noktalar.forEach(x=>{if(x.slayt)x.slayt=fn*10000+x.slayt%10000});
+    const media=(p.media||[]).map(m=>{if(m.ls===undefined)m.ls=m.slide||0;m.slide=m.ls?fn*10000+m.ls:0;return m});
+    ok.push({name:p.name,sum,media})}catch(e){bad.push(p.name)}});
+  if(!ok.length){summary=null;showBulk(false);$('sTitle').textContent='Özet çıkarılamadı';$('sLead').textContent='Dosyalarda özetlenecek kadar metin bulunamadı.';$('sPts').innerHTML='';$('sTerms').innerHTML='';curMedia=allMedia=[];drawMedia();['mkQ','mkV','mkF','shS','pdS'].forEach(k=>$(k).disabled=true);return}
+  allMedia=ok.flatMap(p=>p.media);
+  const inl=new Set();let html='';
+  ok.forEach((p,i)=>{
+    summary=p.sum;curMedia=p.media;curMedia._inline=null;placeMedia();const pts=pointsHtml();curMedia._inline.forEach(m=>inl.add(m));
+    const terms=!p.sum.sozluk&&p.sum.anahtar_kavramlar.length?`<div class="terms"><h3>Anahtar kavramlar</h3><dl>${p.sum.anahtar_kavramlar.map(t=>`<div><dt>${esc(t.terim)}</dt><dd>${esc(t.tanim)}</dd></div>`).join('')}</dl></div>`:'';
+    html+=`<section class="part" id="konu${i+1}"><div class="parth"><span class="pn">${i+1}</span><div><h3>${esc(p.sum.baslik)}</h3><small>${esc(p.name)}</small></div></div><p class="lead">${esc(p.sum.genel_bakis)}</p><ol class="pts">${pts}</ol>${terms}</section>`});
+  const titles=ok.map(p=>p.sum.baslik);
+  summary={baslik:`Toplu özet · ${ok.length} konu`,genel_bakis:`Bu çalışmada ${ok.length} konu var: ${titles.join(', ')}.`,
+    onemli_noktalar:ok.flatMap(p=>p.sum.onemli_noktalar),anahtar_kavramlar:ok.flatMap(p=>p.sum.anahtar_kavramlar),sozluk:false,parts:ok};
+  curMedia=allMedia;curMedia._inline=inl;
+  $('sTitle').textContent=summary.baslik;
+  $('sLead').textContent=`${ok.length} dosya ayrı ayrı özetlendi. Her konu aşağıda kendi başlığı altında. Quiz ve bilgi kartları tüm konulardan ortak hazırlanır.`+(bad.length?` Özetlenemeyen dosya: ${bad.join(', ')}.`:'');
+  $('sToc').innerHTML=ok.map((p,i)=>`<a href="#konu${i+1}" data-k="${i+1}"><b>${i+1}</b>${esc(short(p.sum.baslik))}</a>`).join('');
+  $('sParts').innerHTML=html;drawMedia();
+  if(save){saveH(name,text,true);window.OQ&&OQ.log('ozet',{name,toplu:ok.length})}
+  ['mkQ','mkV','mkF','shS','pdS'].forEach(k=>$(k).disabled=false);markDay();loadSavedVideo();
+  $('sumSec').scrollIntoView({behavior:'smooth'});
+}
+$('sToc').onclick=e=>{const a=e.target.closest('[data-k]');if(!a)return;e.preventDefault();const t=$('konu'+a.dataset.k);if(t)t.scrollIntoView({behavior:'smooth'})};
+function bulkQuiz(o){
+  const P=summary.parts,k=P.length,n=o.n,off=Math.floor(Math.random()*k);
+  const want=P.map((_,i)=>Math.floor(n/k)+((i-off+k)%k<n%k?1:0));
+  const got=P.map((p,i)=>{try{return Engine.build(p.sum,{...o,n:want[i]+4,seed:o.seed+i*7919}).map(q=>({...q,konu:p.sum.baslik}))}catch(e){return[]}});
+  const out=[];got.forEach((g,i)=>out.push(...g.splice(0,want[i])));
+  for(let i=0;out.length<n&&got.some(g=>g.length);i=(i+1)%k)if(got[i].length)out.push(got[i].shift());
+  for(let i=out.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]]}
+  return out;
+}
+$('go').onclick=()=>{const ok=files.filter(f=>f.text);
+  if($('bulk').checked&&ok.length>=2)return runBulk(ok.map(f=>f.name).join(' + '),ok.map(f=>{(f.media||[]).forEach(m=>{if(m.ls===undefined)m.ls=m.slide||0});return{name:f.name,text:f.text,media:f.media||[]}}),true);
+  ok.forEach((f,fi)=>(f.media||[]).forEach(m=>{if(m.ls===undefined)m.ls=m.slide||0;m.slide=m.ls?(fi+1)*10000+m.ls:0}));run(ok.map(f=>f.name).join(' + '),corpus(),true,ok.flatMap(f=>f.media||[]))};
+function sumText(){if(summary.parts)return `${summary.baslik}\n\n`+summary.parts.map((p,i)=>`${i+1}. KONU: ${p.sum.baslik}\n(${p.name})\n\n${p.sum.genel_bakis}\n\nÖnemli noktalar:\n`+p.sum.onemli_noktalar.map((x,j)=>`${j+1}. ${x.aciklama}`).join('\n')).join('\n\n----------\n\n')+'\n\nQUIZai ile hazırlandı';return `${summary.baslik}\n\n${summary.genel_bakis}\n\nÖnemli noktalar:\n`+summary.onemli_noktalar.map((p,i)=>`${i+1}. ${p.aciklama}`).join('\n')+(summary.anahtar_kavramlar.length?`\n\nAnahtar kavramlar:\n`+summary.anahtar_kavramlar.map(k=>`- ${k.terim}${k.tanim?': '+k.tanim:''}`).join('\n'):'')+'\n\nQUIZai ile hazırlandı'}
 function flash(id,t,back){$(id).textContent=t;setTimeout(()=>$(id).textContent=back,1800)}
 $('shS').onclick=async()=>{
   if(!summary)return;const t=sumText();
@@ -825,9 +894,10 @@ drawStreak();
 
 /* ---------- bilgi kartları ---------- */
 let deck=[],di=0,known=0,total=0;
-function makeDeck(){
-  const c=summary.anahtar_kavramlar.filter(t=>t.tanim).map(t=>({f:t.terim,b:t.tanim,fl:'Kavram',bl:'Açıklama'}));
-  if(c.length<6)summary.onemli_noktalar.forEach((p,i)=>{if(c.length<14&&p.baslik&&p.baslik.length<70)c.push({f:p.baslik,b:p.aciklama,fl:'Konu',bl:'Önemli nokta '+(i+1)})});
+function makeDeck(sum=summary){
+  if(sum.parts)return sum.parts.flatMap(p=>makeDeck(p.sum).map(c=>({...c,fl:c.fl+' · '+short(p.sum.baslik,30)})));
+  const c=sum.anahtar_kavramlar.filter(t=>t.tanim).map(t=>({f:t.terim,b:t.tanim,fl:'Kavram',bl:'Açıklama'}));
+  if(c.length<6)sum.onemli_noktalar.forEach((p,i)=>{if(c.length<14&&p.baslik&&p.baslik.length<70)c.push({f:p.baslik,b:p.aciklama,fl:'Konu',bl:'Önemli nokta '+(i+1)})});
   return c;
 }
 function startCards(){
@@ -879,7 +949,8 @@ function drawTrend(){
 function makeQuiz(){
   if(!summary)return;
   $('qSec').classList.remove('hidden');$('qRes').classList.add('hidden');$('qStat').innerHTML='';
-  quiz=Engine.build(summary,{n:+$('qN').value,zorluk:$('qD').value,tip:$('qT').value,seed:Date.now()%2147483646+1});
+  const qo={n:+$('qN').value,zorluk:$('qD').value,tip:$('qT').value,seed:Date.now()%2147483646+1};
+  quiz=summary.parts?bulkQuiz(qo):Engine.build(summary,qo);
   if(!quiz.length){$('qBox').classList.add('hidden');$('qStat').innerHTML='<div class="err-box">Bu metinden soru üretilemedi. Daha uzun bir dosya dene.</div>';return}
   if(quiz.length<+$('qN').value)$('qStat').innerHTML=`<p class="note">Metin kısa olduğu için ${quiz.length} soru üretilebildi.</p>`;
   start(quiz);$('qSec').scrollIntoView({behavior:'smooth'});
@@ -891,7 +962,7 @@ function show(){
   const q=cur[qi];
   $('qNum').textContent=`Soru ${qi+1} / ${cur.length}`;
   $('qProg').style.width=(qi/cur.length*100)+'%';
-  $('qKind').textContent=q.tur;
+  $('qKind').textContent=q.tur+(q.konu?' · '+short(q.konu,34):'');
   $('qText').textContent=q.soru;
   $('qOpts').innerHTML=q.secenekler.map((o,i)=>`<button class="opt" data-i="${i}"><b>${'ABCDEF'[i]}</b><span>${esc(o)}</span></button>`).join('');
   $('qExp').classList.add('hidden');$('qNext').classList.add('hidden');
@@ -914,7 +985,7 @@ function result(){
   $('rPct').textContent='%'+pct;$('rRing').style.background=`conic-gradient(#3b82f6, #8b5cf6 ${pct}%, var(--soft) ${pct}% 100%)`;
   $('rTxt').textContent=`${cur.length} sorudan ${ok} doğru. `+(pct>=85?'Harikasın, konuya hakimsin!':pct>=60?'İyi gidiyor, yanlışlara bir göz at.':'Özete tekrar bakıp yanlışları yeniden çöz.');
   $('rWrong').classList.toggle('hidden',ok===cur.length);
-  $('rList').innerHTML=cur.map((q,i)=>{const r=answers[i]===q.dogru;return `<li><div class="tag ${r?'ok':'bad'}">${i+1}. ${r?'Doğru':'Yanlış'}</div><div style="font-weight:600;margin:4px 0;white-space:pre-line">${esc(q.soru)}</div><div class="note">Doğru cevap: ${esc(q.secenekler[q.dogru])}${r?'':' · Senin cevabın: '+esc(q.secenekler[answers[i]])}</div></li>`}).join('');
+  $('rList').innerHTML=cur.map((q,i)=>{const r=answers[i]===q.dogru;return `<li><div class="tag ${r?'ok':'bad'}">${i+1}. ${r?'Doğru':'Yanlış'}</div><div style="font-weight:600;margin:4px 0;white-space:pre-line">${esc(q.soru)}</div><div class="note">${q.konu?'Konu: '+esc(q.konu)+' · ':''}Doğru cevap: ${esc(q.secenekler[q.dogru])}${r?'':' · Senin cevabın: '+esc(q.secenekler[answers[i]])}</div></li>`}).join('');
   $('qSec').scrollIntoView({behavior:'smooth'});
 }
 $('rWrong').onclick=()=>start(cur.filter((q,i)=>answers[i]!==q.dogru));
@@ -951,7 +1022,20 @@ function termCards(items,lab){
   return out.map((p,j)=>({k:'terms',lab:(lab||'Anahtar kavramlar')+(j?' (devam)':''),items:p}));
 }
 function vSlides(){
-  const S=[{k:'title',t:summary.baslik}];
+  let S;
+  if(summary.parts){const M=summary,CM=curMedia;
+    S=[{k:'title',t:M.baslik,sub:`${M.parts.length} konu · ${M.onemli_noktalar.length} önemli nokta`}];
+    S.push(...vPages(M.genel_bakis,V_TXT('Konular').max,V_TXT('Konular').h,38,650,1.3).map((t,j)=>({k:'text',lab:j?'Konular (devam)':'Konular',t})));
+    try{M.parts.forEach((p,i)=>{summary=p.sum;curMedia=p.media;S.push({k:'title',t:p.sum.baslik,no:i+1,badge:`KONU ${i+1} / ${M.parts.length}`,sub:short(p.name,40)},...vBody())})}
+    finally{summary=M;curMedia=CM}}
+  else S=[{k:'title',t:summary.baslik,sub:`${summary.onemli_noktalar.length} önemli nokta · ${summary.anahtar_kavramlar.length} kavram`},...vBody()];
+  S.push({k:'end'});
+  {let last=null;for(const x of S){if(x.k==='point'||x.k==='text'||x.k==='terms'){const L=String(x.lab||'').replace(/ \(devam\)$/,'');x.same=L===last;last=L}else if(x.k==='img'){if(!x.rep)last=x.lab}else if(x.k==='title')last=null}}
+  let at=0;for(const s of S){const len=s.k==='terms'?s.items.reduce((a,x)=>a+x.terim.length+x.dl.join(' ').length,0):(s.t||'').length;s.d=Math.max(s.k==='title'||s.k==='end'?3.2:3.5,2+len*.065);s.at=at;at+=s.d}
+  return{S,total:at};
+}
+function vBody(){
+  const S=[];
   const addText=(t,lab,n)=>{const isPt=n!=null;const g=V_TXT(lab,isPt);vPages(t,g.max,g.h,38,650,1.3).forEach((pt,j)=>S.push({k:isPt?'point':'text',n,lab:lab?(j?lab+' (devam)':lab):'',t:pt}))};
   if(summary.genel_bakis)addText(summary.genel_bakis,'Genel bakış');
   const P=summary.onemli_noktalar,heads=new Set(P.map(p=>p.baslik).filter(Boolean));
@@ -974,10 +1058,7 @@ function vSlides(){
   const said=P.map(p=>p.aciklama.toLocaleLowerCase('tr')).join(' ');const rest=summary.anahtar_kavramlar.filter(t=>t.tanim&&!seen.has(String(t.terim).toLowerCase())&&!said.includes(String(t.terim).toLocaleLowerCase('tr')));
   if(rest.length)S.push(...termCards(rest));
   addImgs(curMedia.filter(m=>isImg(m)&&!used.has(m)).slice(0,16),'Dosyadan görseller');
-  S.push({k:'end'});
-  {let last=null;for(const x of S){if(x.k==='point'||x.k==='text'||x.k==='terms'){const L=String(x.lab||'').replace(/ \(devam\)$/,'');x.same=L===last;last=L}else if(x.k==='img'){if(!x.rep)last=x.lab}}}
-  let at=0;for(const s of S){const len=s.k==='terms'?s.items.reduce((a,x)=>a+x.terim.length+x.dl.join(' ').length,0):(s.t||'').length;s.d=Math.max(s.k==='title'||s.k==='end'?3.2:3.5,2+len*.065);s.at=at;at+=s.d}
-  return{S,total:at};
+  return S;
 }
 function bg(T){
   const g=vx.createLinearGradient(0,0,W,H);g.addColorStop(0,'#1e3a8a');g.addColorStop(.55,'#3b1d8f');g.addColorStop(1,'#2e1065');vx.fillStyle=g;vx.fillRect(0,0,W,H);
@@ -1001,9 +1082,9 @@ function drawV(V,t,o){
   vx.save();vx.globalAlpha=a;vx.translate(0,dy);
   const X=60,MW=W-120;
   if(s.k==='title'){
-    vx.fillStyle='rgba(255,255,255,.16)';rr(X,430,250,52,26);vx.fill();vx.fillStyle='#fff';vx.font=`700 24px ${FONT}`;vx.fillText('ÇALIŞMA ÖZETİ',X+28,465);
+    {const bt=s.badge||'ÇALIŞMA ÖZETİ';vx.font=`700 24px ${FONT}`;const bw=Math.max(250,vx.measureText(bt).width+56);vx.fillStyle='rgba(255,255,255,.16)';rr(X,430,bw,52,26);vx.fill();vx.fillStyle='#fff';vx.fillText(bt,X+28,465)}
     const f=fit(s.t,MW,360,84,48,850,1.1);lines(f.ls,X,520,f.s,'#fff',850,1.1);
-    vx.fillStyle='rgba(255,255,255,.75)';vx.font=`500 30px ${FONT}`;vx.fillText(`${summary.onemli_noktalar.length} önemli nokta · ${summary.anahtar_kavramlar.length} kavram`,X,960);
+    vx.fillStyle='rgba(255,255,255,.75)';vx.font=`500 30px ${FONT}`;vx.fillText(s.sub||'',X,960);
   }else if(s.k==='text'||s.k==='point'){
     let y=300;
     if(s.k==='point'){const g=vx.createLinearGradient(X,y,X+96,y+96);g.addColorStop(0,'#3b82f6');g.addColorStop(1,'#8b5cf6');vx.fillStyle=g;rr(X,y,96,96,26);vx.fill();vx.fillStyle='#fff';vx.font=`850 46px ${FONT}`;vx.textAlign='center';vx.fillText(String(s.n),X+48,y+64);vx.textAlign='left';y+=136}
@@ -1128,8 +1209,8 @@ async function makeVideo(e){
 
 /* sesli anlatım: cihazın Türkçe sesiyle oynatırken okur */
 function sayText(s){
-  if(s.k==='title')return `${summary.baslik}. Çalışma özeti.`;
-  if(s.k==='text')return /\(devam\)$/.test(s.lab)?s.t:`Genel bakış. ${s.t}`;
+  if(s.k==='title')return s.no?`${s.no}. konu. ${s.t}.`:`${s.t}. Çalışma özeti.`;
+  if(s.k==='text')return /\(devam\)$/.test(s.lab)?s.t:`${s.lab||'Genel bakış'}. ${s.t}`;
   if(s.k==='point')return s.same||/\(devam\)$/.test(s.lab)?s.t:`${s.lab?s.lab+'.':s.n+'. nokta.'}\n${s.t}`;
   if(s.k==='img')return s.rep?'':(s.ims&&s.ims.length>1?'Görseller':'Görsel')+(s.lab&&!/^Dosyadan/.test(s.lab)?': '+s.lab+'.':'.');
   if(s.k==='terms')return (s.same||/\(devam\)$/.test(s.lab)?'':s.lab+'.\n')+s.items.map(x=>`${x.tl.join(' ').replace(/ \(devam\)$/,'')}: ${x.dl.join(' ')}`).join('\n');

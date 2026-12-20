@@ -322,6 +322,7 @@
       onemli_noktalar: top.map(({ idx, ...x }) => x),
       anahtar_kavramlar: termList,
       sozluk: pairs.length >= 4,
+      tahmini_baslik: !title,
       _A: A
     };
   }
