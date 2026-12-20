@@ -305,7 +305,7 @@ footer{padding:8px 4px 40px;color:rgba(255,255,255,.7);font-size:13px}
     <video id="vOut" class="hidden" controls playsinline></video>
     <div id="vBarBox"><div class="vprog"><i id="vBar"></i></div><p class="note" id="vStat" style="margin:8px 0 0"></p></div>
   </div>
-  <div class="bar"><button id="vSpeak" class="hidden">Sesli izle</button><button id="vSave" class="hidden">Videoyu kaydet / paylaş</button><button id="vAgain" class="alt hidden">Yeniden oluştur</button></div>
+  <div class="bar"><button id="vSpeak" class="hidden">Sesli izle</button><button id="vRestart" class="alt hidden">Baştan başla</button><button id="vSave" class="hidden">Videoyu kaydet / paylaş</button><button id="vAgain" class="alt hidden">Yeniden oluştur</button></div>
   <p class="note hidden" id="vTip">Sesli anlatım uygulamada oynatılırken okunur; video dosyasının kendisi sessizdir. Sesli bir video dosyası için: Denetim Merkezi'nden Ekran Kaydı'nı başlat, sonra "Sesli izle"ye bas. Daha doğal bir ses için iPhone/iPad'de: Ayarlar › Erişilebilirlik › Seslendirilen İçerik › Sesler › Türkçe › Yelda (Geliştirilmiş) sesini indirip seç.</p>
   <a id="vDl" class="hidden" download="ozet-video.mp4">indir</a>
 </section>
@@ -348,7 +348,7 @@ const LIBS={mux:['libs/mp4-muxer.js'],pdf:['libs/pdf.min.js','libs/pdf.worker.mi
 const loaded={};
 const loadScript=u=>loaded[u]||(loaded[u]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>{delete loaded[u];no(new Error('Okuyucu yüklenemedi'))};document.head.appendChild(s)}));
 const need=async k=>{for(const u of LIBS[k])await loadScript(u)};
-let files=[],summary=null,quiz=[],cur=[],answers=[],qi=0,docName='';
+let files=[],summary=null,quiz=[],cur=[],answers=[],qi=0,docName='',docKey='';
 
 /* ---------- dosya okuma ---------- */
 const ext=n=>(n.split('.').pop()||'').toLowerCase();
@@ -701,7 +701,7 @@ function drawH(){
   const h=getH();$('histBox').classList.toggle('hidden',!h.length);
   $('hist').innerHTML=h.map((x,i)=>`<li><button data-h="${i}"><span style="color:inherit;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px">${esc(x.name)}</span><span>${x.best!=null?'En iyi %'+x.best:new Date(x.at).toLocaleDateString('tr-TR')}</span></button><button class="del" data-del="${i}" aria-label="${esc(x.name)} kaydını sil" title="Listeden kaldır"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button></li>`).join('');
 }
-$('hist').onclick=e=>{const d=e.target.closest('[data-del]');if(d){const h=getH();h.splice(+d.dataset.del,1);try{localStorage.setItem(HK,JSON.stringify(h))}catch(e){}drawH();return}const b=e.target.closest('[data-h]');if(!b)return;const x=getH()[+b.dataset.h];if(x)run(x.name,x.text,false)};
+$('hist').onclick=e=>{const d=e.target.closest('[data-del]');if(d){const h=getH();const gone=h[+d.dataset.del];if(gone)VDB.dropName(gone.name);h.splice(+d.dataset.del,1);try{localStorage.setItem(HK,JSON.stringify(h))}catch(e){}drawH();return}const b=e.target.closest('[data-h]');if(!b)return;const x=getH()[+b.dataset.h];if(x)run(x.name,x.text,false)};
 
 /* ---------- özet ---------- */
 function corpus(){return files.filter(f=>f.text).map(f=>`===== ${f.name} =====\n${f.text}`).join('\n\n')}
@@ -770,7 +770,7 @@ function pointsHtml(){
 }
 function run(name,text,save,media){
   curMedia=media||[];
-  docName=name;vRun++;if(window.speechSynthesis)speechSynthesis.cancel();$('sumSec').classList.remove('hidden');$('qSec').classList.add('hidden');$('vSec').classList.add('hidden');
+  docName=name;docKey=name+'#'+textHash(text);vRun++;if(window.speechSynthesis)speechSynthesis.cancel();resetVideo();$('sumSec').classList.remove('hidden');$('qSec').classList.add('hidden');$('vSec').classList.add('hidden');
   try{
     summary=Engine.summarize(text);
     if(save){saveH(name,text);window.OQ&&OQ.log('ozet',{name})}
@@ -782,7 +782,7 @@ function run(name,text,save,media){
     $('sTerms').parentElement.classList.toggle('hidden',!!summary.sozluk||!summary.anahtar_kavramlar.length);
     $('sTerms').innerHTML=summary.anahtar_kavramlar.map(t=>`<div><dt>${esc(t.terim)}</dt><dd>${esc(t.tanim)}</dd></div>`).join('');
   }catch(e){$('sTitle').textContent='Özet çıkarılamadı';$('sLead').textContent=e.message;$('sPts').innerHTML='';$('sTerms').innerHTML='';summary=null}
-  $('fSec').classList.add('hidden');['mkQ','mkV','mkF','shS','pdS'].forEach(k=>$(k).disabled=!summary);if(summary)markDay();
+  $('fSec').classList.add('hidden');['mkQ','mkV','mkF','shS','pdS'].forEach(k=>$(k).disabled=!summary);if(summary){markDay();loadSavedVideo()}
   $('sumSec').scrollIntoView({behavior:'smooth'});
 }
 $('go').onclick=()=>{const ok=files.filter(f=>f.text);ok.forEach((f,fi)=>(f.media||[]).forEach(m=>{if(m.ls===undefined)m.ls=m.slide||0;m.slide=m.ls?(fi+1)*10000+m.ls:0}));run(ok.map(f=>f.name).join(' + '),corpus(),true,ok.flatMap(f=>f.media||[]))};
@@ -1024,7 +1024,44 @@ function drawV(V,t,o){
   }
   vx.restore();
 }
-let vBlob=null,vUrl=null,vRun=0;
+let vBlob=null,vUrl=null,vRun=0,vKey='';
+/* ---------- oluşturulan videoları cihazda sakla (IndexedDB) ---------- */
+function textHash(t){let h=2166136261;t=String(t);for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(36)+t.length.toString(36)}
+const VDB={MK:'quizai.videolar',MAX:6,p:null,
+  open(){if(!this.p)this.p=new Promise((res,rej)=>{if(!window.indexedDB)return rej(new Error('IndexedDB yok'));const r=indexedDB.open('quizai',1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('videolar'))r.result.createObjectStore('videolar')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return this.p},
+  async tx(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('videolar',mode);const q=fn(t.objectStore('videolar'));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)})},
+  meta(){try{return JSON.parse(localStorage.getItem(this.MK))||[]}catch(e){return[]}},
+  setMeta(m){try{localStorage.setItem(this.MK,JSON.stringify(m))}catch(e){}},
+  get(k){return this.tx('readonly',s=>s.get(k))},
+  async put(k,name,v){
+    let m=this.meta().filter(x=>x.k!==k&&x.name!==name); // aynı dosyanın eski videosu da gider
+    const old=this.meta().filter(x=>x.k!==k&&x.name===name);
+    for(const x of old)await this.del(x.k).catch(()=>{});
+    while(m.length>=this.MAX){const x=m.pop();await this.del(x.k).catch(()=>{})}
+    await this.tx('readwrite',s=>s.put(v,k));m.unshift({k,name,at:v.at});this.setMeta(m)},
+  del(k){return this.tx('readwrite',s=>s.delete(k))},
+  async dropName(name){const m=this.meta();for(const x of m.filter(x=>x.name===name))await this.del(x.k).catch(()=>{});this.setMeta(m.filter(x=>x.name!==name))}
+};
+if(navigator.storage&&navigator.storage.persist)try{navigator.storage.persist().catch(()=>{})}catch(e){}
+function setVideo(blob,ext){vBlob=blob;vKey=docKey;if(vUrl)URL.revokeObjectURL(vUrl);vUrl=URL.createObjectURL(blob);$('vDl').download='ozet-video.'+ext;$('vDl').href=vUrl;
+  $('vOut').src=vUrl;$('vOut').classList.remove('hidden');vc.classList.add('hidden');$('vBarBox').classList.add('hidden');$('vSave').classList.remove('hidden');$('mkV').textContent='Videoyu izle'}
+function resetVideo(){vBlob=null;vKey='';if(vUrl){URL.revokeObjectURL(vUrl);vUrl=null}const o=$('vOut');try{o.pause();o.removeAttribute('src');o.load()}catch(e){}o.classList.add('hidden');$('vSave').classList.add('hidden');$('vRestart').classList.add('hidden');$('mkV').textContent='Video yap'}
+async function storeVideo(){const k=docKey,name=docName,b=vBlob;if(!b)return;
+  try{const buf=await b.arrayBuffer();await VDB.put(k,name,{buf,type:b.type,at:Date.now(),name})}
+  catch(e){console.warn('video kaydedilemedi',e);if(k===docKey)$('vStat').textContent+=' (Cihazda yer olmadığı için video kalıcı olarak kaydedilemedi.)'}}
+async function loadSavedVideo(){const k=docKey;try{const v=await VDB.get(k);if(!v||k!==docKey||!v.buf)return;
+  setVideo(new Blob([v.buf],{type:v.type||'video/mp4'}),/webm/.test(v.type)?'webm':'mp4');$('mkV').textContent='Videoyu izle';
+  $('vStat').textContent='Kayıtlı video ('+new Date(v.at).toLocaleDateString('tr-TR')+'). Yeniden oluşturmana gerek yok.'}catch(e){}}
+function openVideo(){$('vSec').classList.remove('hidden');setVideo(vBlob,/webm/.test(vBlob.type)?'webm':'mp4');$('vAgain').classList.remove('hidden');$('mkV').disabled=false;speakBtns();
+  $('vSpeak').classList.toggle('hidden',!window.speechSynthesis);speakBtns();$('vTip').classList.toggle('hidden',!window.speechSynthesis);$('vSec').scrollIntoView({behavior:'smooth'})}
+/* videonun kaldığı saniyeyi hatırla */
+const VPK='quizai.vidKonum';
+function vidPos(k,t){try{const o=JSON.parse(localStorage.getItem(VPK))||{};if(t===undefined)return o[k];if(t==null)delete o[k];else o[k]=t;const ks=Object.keys(o);while(ks.length>20)delete o[ks.shift()];localStorage.setItem(VPK,JSON.stringify(o))}catch(e){}}
+{const o=$('vOut');let last=0;
+  o.addEventListener('loadedmetadata',()=>{const t=vKey&&vidPos(vKey);if(t&&t>1&&t<o.duration-1)o.currentTime=t});
+  o.addEventListener('timeupdate',()=>{const n=Date.now();if(vKey&&n-last>1500){last=n;vidPos(vKey,o.currentTime)}});
+  o.addEventListener('pause',()=>{if(vKey&&o.currentTime>0)vidPos(vKey,o.ended?null:o.currentTime)});
+  o.addEventListener('ended',()=>{if(vKey)vidPos(vKey,null)})}
 function pickMime(){if(!window.MediaRecorder)return null;for(const m of['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'])try{if(MediaRecorder.isTypeSupported(m))return m}catch(e){}return ''}
 /* hızlı yol: kareleri gerçek zamanı beklemeden donanım kodlayıcıyla MP4'e çevir */
 async function fastVideo(V,run){
@@ -1053,21 +1090,21 @@ async function fastVideo(V,run){
   window.__vidMs=Math.round(performance.now()-t0);
   return new Blob([target.buffer],{type:'video/mp4'});
 }
-async function makeVideo(){
+async function makeVideo(e){
   if(!summary)return;
+  if(vBlob&&vKey===docKey&&!(e&&e.currentTarget===$('vAgain'))){openVideo();return}
   const run=++vRun;
   $('vSec').classList.remove('hidden');$('vOut').classList.add('hidden');vc.classList.remove('hidden');$('vBarBox').classList.remove('hidden');
-  if(window.speechSynthesis)speechSynthesis.cancel();$('vSave').classList.add('hidden');$('vAgain').classList.add('hidden');$('vSpeak').classList.add('hidden');$('mkV').disabled=true;
+  if(window.speechSynthesis)speechSynthesis.cancel();$('vSave').classList.add('hidden');$('vAgain').classList.add('hidden');$('vSpeak').classList.add('hidden');$('vRestart').classList.add('hidden');$('mkV').disabled=true;
   $('vSec').scrollIntoView({behavior:'smooth'});
   const V=vSlides();const mime=pickMime();
   await Promise.all(V.S.flatMap(x=>x.ims||[]).map(im=>im.decode?im.decode().catch(()=>{}):null));
   // önce hızlı yol
   try{const fb=await fastVideo(V,run);
     if(fb==='iptal')return;
-    if(fb){vBlob=fb;if(vUrl)URL.revokeObjectURL(vUrl);vUrl=URL.createObjectURL(vBlob);$('vDl').download='ozet-video.mp4';$('vDl').href=vUrl;
-      $('vOut').src=vUrl;$('vOut').classList.remove('hidden');vc.classList.add('hidden');$('vBarBox').classList.add('hidden');$('vSave').classList.remove('hidden');$('vStat').textContent='';
-      $('vStat').textContent=`Video ${Math.max(1,Math.round(window.__vidMs/1000))} saniyede hazırlandı.`;
-      $('vAgain').classList.remove('hidden');$('mkV').disabled=false;$('vSpeak').classList.toggle('hidden',!window.speechSynthesis);$('vTip').classList.toggle('hidden',!window.speechSynthesis);window.OQ&&OQ.log('video',{name:docName,hizli:true,sn:Math.round(window.__vidMs/1000)});return}
+    if(fb){setVideo(fb,'mp4');storeVideo();
+      $('vStat').textContent=`Video ${Math.max(1,Math.round(window.__vidMs/1000))} saniyede hazırlandı ve kaydedildi. Bir dahaki sefere yeniden oluşturmadan açılır.`;
+      $('vAgain').classList.remove('hidden');$('mkV').disabled=false;$('vSpeak').classList.toggle('hidden',!window.speechSynthesis);speakBtns();$('vTip').classList.toggle('hidden',!window.speechSynthesis);window.OQ&&OQ.log('video',{name:docName,hizli:true,sn:Math.round(window.__vidMs/1000)});return}
   }catch(e){console.warn('hızlı video olmadı, normal kayda geçiliyor',e)}
   if(run!==vRun)return;
   let rec=null,chunks=[];
@@ -1077,14 +1114,10 @@ async function makeVideo(){
   const t0=performance.now();
   await new Promise(done=>{const step=()=>{if(run!==vRun)return done();const t=(performance.now()-t0)/1000;drawV(V,Math.min(t,V.total-.001));$('vBar').style.width=Math.min(100,t/V.total*100)+'%';if(t<V.total)requestAnimationFrame(step);else done()};requestAnimationFrame(step)});
   if(rec){await new Promise(r=>{rec.onstop=r;rec.stop()});
-    const type=rec.mimeType||mime||'video/webm';vBlob=new Blob(chunks,{type});
-    if(vUrl)URL.revokeObjectURL(vUrl);vUrl=URL.createObjectURL(vBlob);
-    const ext=/mp4/.test(type)?'mp4':'webm';$('vDl').download='ozet-video.'+ext;$('vDl').href=vUrl;
-    $('vOut').src=vUrl;$('vOut').classList.remove('hidden');vc.classList.add('hidden');$('vBarBox').classList.add('hidden');
-    $('vSave').classList.remove('hidden');
-    $('vStat').textContent='Video hazırlandı (bu cihaz hızlı modu desteklemediği için normal hızda).';
+    const type=rec.mimeType||mime||'video/webm';setVideo(new Blob(chunks,{type}),/mp4/.test(type)?'mp4':'webm');storeVideo();
+    $('vStat').textContent='Video hazırlandı ve kaydedildi (bu cihaz hızlı modu desteklemediği için normal hızda).';
   }else{$('vStat').textContent='Önizleme bitti. Bu tarayıcı video dosyası kaydetmeyi desteklemiyor.'}
-  $('vAgain').classList.remove('hidden');$('mkV').disabled=false;if(run===vRun){$('vSpeak').classList.toggle('hidden',!window.speechSynthesis);$('vTip').classList.toggle('hidden',!window.speechSynthesis);window.OQ&&OQ.log('video',{name:docName})}
+  $('vAgain').classList.remove('hidden');$('mkV').disabled=false;if(run===vRun){$('vSpeak').classList.toggle('hidden',!window.speechSynthesis);speakBtns();$('vTip').classList.toggle('hidden',!window.speechSynthesis);window.OQ&&OQ.log('video',{name:docName})}
 }
 
 /* sesli anlatım: cihazın Türkçe sesiyle oynatırken okur */
@@ -1170,27 +1203,42 @@ async function say(text,run){
     await sayOne(c.t,1);await wait(c.k==='t'?200:120);
   }
 }
-let speaking=false;
-async function speakVideo(){
-  if(speaking){vRun++;speechSynthesis.cancel();return}
+let speaking=false,pauseReq=false;
+/* sesli anlatımın kaldığı yer: {i: slayt, c: cümle grubu} */
+const SPK='quizai.sesKonum';
+function getPos(){try{return (JSON.parse(localStorage.getItem(SPK))||{})[docKey]||null}catch(e){return null}}
+function setPos(p){try{const o=JSON.parse(localStorage.getItem(SPK))||{};if(p)o[docKey]=p;else delete o[docKey];const ks=Object.keys(o);while(ks.length>20)delete o[ks.shift()];localStorage.setItem(SPK,JSON.stringify(o))}catch(e){}}
+function speakBtns(){const p=getPos();$('vSpeak').textContent=speaking?'Duraklat':p?'Devam et':'Sesli izle';$('vRestart').classList.toggle('hidden',speaking||!p||$('vSpeak').classList.contains('hidden'))}
+function pauseSpeak(){if(!speaking)return;pauseReq=true;vRun++;speechSynthesis.cancel()}
+async function speakVideo(fromStart){
+  if(speaking){pauseSpeak();return}
   if(!summary||!window.speechSynthesis)return;
-  const run=++vRun;if(speechSynthesis.speaking||speechSynthesis.pending)speechSynthesis.cancel();speechSynthesis.resume&&speechSynthesis.resume();speaking=true;
-  const V=vSlides();
+  const run=++vRun,key=docKey;pauseReq=false;if(speechSynthesis.speaking||speechSynthesis.pending)speechSynthesis.cancel();speechSynthesis.resume&&speechSynthesis.resume();speaking=true;
+  const V=vSlides();const p=fromStart===true?null:getPos();
+  let si=p?Math.max(0,Math.min(p.i|0,V.S.length-1)):0,sc=p?Math.max(0,p.c|0):0;if(!p)setPos(null);
   $('vOut').pause&&$('vOut').pause();$('vOut').classList.add('hidden');vc.classList.remove('hidden');$('vBarBox').classList.remove('hidden');
-  $('vSpeak').textContent='Durdur';$('mkV').disabled=true;$('vAgain').disabled=true;$('vSave').disabled=true;
-  $('vStat').textContent='Sesli anlatım oynatılıyor...';window.__ttsStarted=false;window.__ttsErr=null;
+  speakBtns();$('mkV').disabled=true;$('vAgain').disabled=true;$('vSave').disabled=true;
+  $('vStat').textContent=p?'Kaldığın yerden devam ediyor...':'Sesli anlatım oynatılıyor...';window.__ttsStarted=false;window.__ttsErr=null;
   setTimeout(()=>{if(run===vRun&&!window.__ttsStarted)$('vStat').innerHTML='<b>Ses gelmiyor mu?</b> Cihazın sessiz modda olmadığından ve sesinin açık olduğundan emin ol (Denetim Merkezi). Sonra Ayarlar › Erişilebilirlik › Seslendirilen İçerik › Sesler › Türkçe\'den bir ses indir.'+(window.__ttsErr?' (Hata: '+window.__ttsErr+')':'')},3500);
-  const t0=performance.now();let cur={i:0,st:t0};
+  const t0=performance.now();let cur={i:si,st:t0};
   let lastDraw=0;const loop=()=>{if(run!==vRun)return;const now=performance.now();if(now-lastDraw<90&&(now-cur.st)>600){requestAnimationFrame(loop);return}lastDraw=now;const lt=(now-cur.st)/1000;const est=Math.max(2,sayText(V.S[cur.i]).length*.075);
     const p=(cur.i+Math.min(1,lt/est))/V.S.length;drawV(V,(now-t0)/1000,{i:cur.i,lt,p});$('vBar').style.width=(p*100)+'%';requestAnimationFrame(loop)};
   requestAnimationFrame(loop);
-  for(let i=0;i<V.S.length&&run===vRun;i++){cur={i,st:performance.now()};await say(sayText(V.S[i]),run);if(run!==vRun)break;{const el=performance.now()-cur.st;if(V.S[i].k==='img'&&el<2500)await new Promise(r=>setTimeout(r,2500-el))}await new Promise(r=>setTimeout(r,250))}
-  if(run===vRun)vRun++;
-  speaking=false;$('vSpeak').textContent='Sesli izle';$('mkV').disabled=false;$('vAgain').disabled=false;$('vSave').disabled=false;
-  $('vStat').textContent='';
-  if(vBlob){$('vOut').classList.remove('hidden');vc.classList.add('hidden');$('vBarBox').classList.add('hidden')}
+  for(let i=si;i<V.S.length&&run===vRun;i++){
+    cur={i,st:performance.now()};const ch=sayChunks(sayText(V.S[i]));
+    for(let c=(i===si?Math.min(sc,ch.length):0);c<ch.length&&run===vRun;c++){setPos({i,c});await sayOne(ch[c].t,1);if(run!==vRun)break;await wait(ch[c].k==='t'?200:120)}
+    if(run!==vRun)break;setPos({i:i+1,c:0});
+    {const el=performance.now()-cur.st;if(V.S[i].k==='img'&&el<2500)await new Promise(r=>setTimeout(r,2500-el))}await new Promise(r=>setTimeout(r,250))}
+  const finished=run===vRun;if(finished){vRun++;setPos(null)}
+  speaking=false;if(key!==docKey)return;
+  $('mkV').disabled=false;$('vAgain').disabled=false;$('vSave').disabled=false;speakBtns();
+  if(finished||!pauseReq){$('vStat').textContent='';if(vBlob){$('vOut').classList.remove('hidden');vc.classList.add('hidden');$('vBarBox').classList.add('hidden')}}
+  else $('vStat').textContent='Duraklatıldı. "Devam et"e basınca kaldığın yerden sürer.';
 }
-$('vSpeak').onclick=speakVideo;
+/* uygulamadan çıkınca / ekran kilitlenince anlatımı duraklat ki konum kaybolmasın */
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&speaking)pauseSpeak()});
+$('vRestart').onclick=()=>{setPos(null);speakVideo(true)};
+$('vSpeak').onclick=()=>speakVideo();
 if(window.speechSynthesis){speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices()}
 $('mkV').onclick=makeVideo;$('vAgain').onclick=makeVideo;
 $('vSave').onclick=async()=>{
