@@ -306,6 +306,11 @@ footer{padding:8px 4px 40px;color:rgba(255,255,255,.7);font-size:13px}
     <div id="vBarBox"><div class="vprog"><i id="vBar"></i></div><p class="note" id="vStat" style="margin:8px 0 0"></p></div>
   </div>
   <div class="bar"><button id="vSpeak" class="hidden">Sesli izle</button><button id="vRestart" class="alt hidden">Baştan başla</button><button id="vSave" class="hidden">Videoyu kaydet / paylaş</button><button id="vAgain" class="alt hidden">Yeniden oluştur</button></div>
+  <div id="vVoiceBox" class="hidden" style="display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:end;margin-top:10px">
+    <label style="display:grid;gap:4px;font-size:14px">Seslendiren<select id="vVoice"></select></label>
+    <label style="display:grid;gap:4px;font-size:14px">Hız<select id="vRate"><option value="0.8">Yavaş</option><option value="0.9">Biraz yavaş</option><option value="1" selected>Normal</option><option value="1.1">Biraz hızlı</option><option value="1.25">Hızlı</option></select></label>
+    <button id="vTry" class="alt" type="button">Dinle</button>
+  </div>
   <p class="note hidden" id="vTip">Sesli anlatım uygulamada oynatılırken okunur; video dosyasının kendisi sessizdir. Sesli bir video dosyası için: Denetim Merkezi'nden Ekran Kaydı'nı başlat, sonra "Sesli izle"ye bas. Daha doğal bir ses için iPhone/iPad'de: Ayarlar › Erişilebilirlik › Seslendirilen İçerik › Sesler › Türkçe › Yelda (Geliştirilmiş) sesini indirip seç.</p>
   <a id="vDl" class="hidden" download="ozet-video.mp4">indir</a>
 </section>
@@ -1130,7 +1135,15 @@ function sayText(s){
   return 'Şimdi quiz zamanı! Uygulamada soruları çöz, kendini test et.';
 }
 const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
-function trVoice(){if(IOS)return null; // iPhone/iPad: listede görünen ama indirilmemiş sesler sessiz kalır, sistemin Türkçe sesini kullan
+const VK='quizai.ses',RK='quizai.sesHiz';
+function trVoices(){return speechSynthesis.getVoices().filter(v=>/^tr(-|_|$)/i.test(v.lang))}
+function vSpeed(){const r=parseFloat(localStorage.getItem(RK));return r>=0.5&&r<=2?r:1}
+function fillVoices(){const sel=$('vVoice');if(!sel||!window.speechSynthesis)return;const cur=localStorage.getItem(VK)||'';
+  const vs=trVoices();const seen=new Set();
+  sel.innerHTML='<option value="">Otomatik (önerilen)</option>'+vs.filter(v=>{const k=v.voiceURI||v.name;if(seen.has(k))return false;seen.add(k);return true}).map(v=>`<option value="${esc(v.voiceURI||v.name)}">${esc(v.name.replace(/\s*\(.*?\)\s*$/,'')||v.name)}${/enhanced|premium|geliştirilmiş/i.test(v.name)?' ★':''}</option>`).join('');
+  sel.value=[...sel.options].some(o=>o.value===cur)?cur:'';$('vRate').value=String(vSpeed())}
+function trVoice(){const want=localStorage.getItem(VK);if(want){const v=trVoices().find(v=>(v.voiceURI||v.name)===want);if(v)return v}
+  if(IOS)return null; // iPhone/iPad: listede görünen ama indirilmemiş sesler sessiz kalır, sistemin Türkçe sesini kullan
   const vs=speechSynthesis.getVoices().filter(v=>/^tr(-|_|$)/i.test(v.lang));
   const FEM=/yelda|emel|filiz|seda|zeynep|google türkçe|google turkish|female|kadın/i,MALE=/tolga|ahmet|cem|male|erkek/i;
   const rank=v=>(FEM.test(v.name)?4:0)+(/premium|enhanced|natural|neural|geliştirilmiş/i.test(v.name)?2:0)+(v.localService?1:0)-(MALE.test(v.name)&&!/female/i.test(v.name)?10:0);
@@ -1167,9 +1180,9 @@ function latinWord(w,force){
 const latinize=t=>String(t).replace(/[A-Za-zÇĞİÖŞÜçğıöşüÂÎÛâîû]+/g,w=>latinWord(w));
 function sayOne(text,rate,force){return new Promise(res=>{
   const t=speakable(latinize(String(text).replace(/\bmd\./gi,'madde'),force));if(!t||!/[\p{L}\d]/u.test(t))return res();
-  const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';const v=trVoice();if(v)u.voice=v;u.rate=rate||1;u.pitch=1;
+  const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';const v=trVoice();if(v)u.voice=v;u.rate=(rate||1)*vSpeed();u.pitch=1;
   let done=false;const fin=()=>{if(!done){done=true;clearTimeout(to);res()}};
-  const to=setTimeout(fin,(t.length*0.12+3)*1000);u.onstart=()=>{window.__ttsStarted=true};u.onend=fin;u.onerror=e=>{window.__ttsErr=e&&e.error;fin()};
+  const to=setTimeout(fin,(t.length*0.12/vSpeed()+3)*1000);u.onstart=()=>{window.__ttsStarted=true};u.onend=fin;u.onerror=e=>{window.__ttsErr=e&&e.error;fin()};
   (window.__utts=window.__utts||[]).push(u);if(window.__utts.length>20)window.__utts.shift(); // Safari: konuşma bitmeden silinmesin
   if(speechSynthesis.paused&&speechSynthesis.resume)speechSynthesis.resume();
   speechSynthesis.speak(u);
@@ -1208,7 +1221,7 @@ let speaking=false,pauseReq=false;
 const SPK='quizai.sesKonum';
 function getPos(){try{return (JSON.parse(localStorage.getItem(SPK))||{})[docKey]||null}catch(e){return null}}
 function setPos(p){try{const o=JSON.parse(localStorage.getItem(SPK))||{};if(p)o[docKey]=p;else delete o[docKey];const ks=Object.keys(o);while(ks.length>20)delete o[ks.shift()];localStorage.setItem(SPK,JSON.stringify(o))}catch(e){}}
-function speakBtns(){const p=getPos();$('vSpeak').textContent=speaking?'Duraklat':p?'Devam et':'Sesli izle';$('vRestart').classList.toggle('hidden',speaking||!p||$('vSpeak').classList.contains('hidden'))}
+function speakBtns(){$('vVoiceBox').classList.toggle('hidden',$('vSpeak').classList.contains('hidden'));const p=getPos();$('vSpeak').textContent=speaking?'Duraklat':p?'Devam et':'Sesli izle';$('vRestart').classList.toggle('hidden',speaking||!p||$('vSpeak').classList.contains('hidden'))}
 function pauseSpeak(){if(!speaking)return;pauseReq=true;vRun++;speechSynthesis.cancel()}
 async function speakVideo(fromStart){
   if(speaking){pauseSpeak();return}
@@ -1239,7 +1252,11 @@ async function speakVideo(fromStart){
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&speaking)pauseSpeak()});
 $('vRestart').onclick=()=>{setPos(null);speakVideo(true)};
 $('vSpeak').onclick=()=>speakVideo();
-if(window.speechSynthesis){speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices()}
+if(window.speechSynthesis){speechSynthesis.getVoices();fillVoices();speechSynthesis.onvoiceschanged=()=>{speechSynthesis.getVoices();fillVoices()};setTimeout(fillVoices,800)}
+$('vVoice').onchange=e=>{try{e.target.value?localStorage.setItem(VK,e.target.value):localStorage.removeItem(VK)}catch(x){}tryVoice()};
+$('vRate').onchange=e=>{try{localStorage.setItem(RK,e.target.value)}catch(x){}tryVoice()};
+function tryVoice(){if(!window.speechSynthesis||speaking)return;speechSynthesis.cancel();sayOne('Merhaba, özetini bu sesle okuyacağım.',1)}
+$('vTry').onclick=tryVoice;
 $('mkV').onclick=makeVideo;$('vAgain').onclick=makeVideo;
 $('vSave').onclick=async()=>{
   if(!vBlob)return;
