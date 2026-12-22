@@ -7,6 +7,7 @@
     'the a an and or of to in on for with as by at from is are was were be been being this that these those it its into than then there their they he she we you not no but if so such can may will would should could also which who whom what when where how all any each more most other some only own same very').split(/\s+/));
 
   const low = s => s.toLocaleLowerCase('tr');
+  const cap = s => s.charAt(0).toLocaleUpperCase('tr') + s.slice(1);
   const words = s => (low(s).replace(/['’][a-zçğıöşü]+/g, '').match(/[a-zçğıöşüâîû0-9]+/g) || []);
   const stem = w => (/^\d/.test(w) ? w : w.slice(0, 6));
   const VERB = /((d|t)[ıiuü]r|[ıiuü]l[ıiuü]r|[ıiuüae]r|[mn][ıiuü]ş|[dt][ıiuü][ğk][ıiuü]|[dt][ıiuü][ğ][ıiuü]n[ıiuü]|ma[sk]ı?|me[sk]i?|acak|ecek|arak|erek|[ıiuü]yor|ken|mak|mek)$/;
@@ -17,44 +18,129 @@
     return text.replace(/\r/g, '').replace(/[ \t ]+/g, ' ').replace(/-\n(?=[a-zçğıöşü])/g, '').replace(/\n{3,}/g, '\n\n');
   }
 
-  // Satırları paragrafa, paragrafları cümleye böl; kısa başlık satırlarını işaretle
+  // ---------- kısaltmalar: özet okuyanın çözmesi gereken kısaltma bırakmasın ----------
+  const ABBR = [[/(^|[\s(,;])vb\.?(?=[\s,;)]|$)/g, '$1ve benzeri'], [/(^|[\s(,;])vs\.?(?=[\s,;)]|$)/g, '$1vesaire'], [/(^|[\s(,;])vd\.(?=[\s,;)]|$)/g, '$1ve diğerleri'],
+    [/(^|[\s(,;])[öÖ]rn(?:\.|:)\s*:?(?=\s|\S)/g, '$1örneğin '], [/(^|[\s(,;])[bB]kz\.\s*:?/g, '$1bakınız '], [/(^|\s)yy\.(?=\s|$)/g, '$1yüzyıl'], [/(^|\s)md\.(?=\s|$)/g, '$1madde'],
+    [/(^|[\s(])M\.\s?Ö\.(?=\s|$|\))/g, '$1milattan önce'], [/(^|[\s(])M\.\s?S\.(?=\s|$|\))/g, '$1milattan sonra'], [/(^|\s)yy(?=['’\s,;])/g, '$1yüzyıl'],
+    [/(^|\s)çev\.(?=\s)/g, '$1çeviren'], [/(^|[\s(])Alm\.(?=\s)/g, '$1Almanca'], [/(^|[\s(])İng\.(?=\s)/g, '$1İngilizce'], [/(^|[\s(])Lat\.(?=\s)/g, '$1Latince'], [/(^|[\s(])Yun\.(?=\s)/g, '$1Yunanca']];
+  function expandCommon(t) {
+    let x = t; for (const [re, to] of ABBR) x = x.replace(re, to);
+    if (x === t) return t;
+    x = x.replace(/ {2,}/g, ' ').replace(/ ([,;.)])/g, '$1');
+    if (/^[a-zçğıöşü]/.test(x) && !/^[a-zçğıöşü]/.test(t)) x = cap(x);
+    // "vb." cümle sonundaysa noktası da gitmişti
+    if (/[.]$/.test(t) && !/[.!?…]$/.test(x)) x += '.';
+    return x;
+  }
+  // anlamı bağlama göre değişmeyen büyük harfli kısaltmalar (belgede açılımı varsa her zaman belgedeki geçerli)
+  const KNOWN = { DNA: 'deoksiribonükleik asit', RNA: 'ribonükleik asit', mRNA: 'mesajcı RNA', tRNA: 'taşıyıcı RNA', rRNA: 'ribozomal RNA', ATP: 'adenozin trifosfat', ADP: 'adenozin difosfat', EKG: 'elektrokardiyografi', EEG: 'elektroensefalografi', EMG: 'elektromiyografi',
+    MSS: 'merkezi sinir sistemi', KOAH: 'kronik obstrüktif akciğer hastalığı', HIV: 'insan immün yetmezlik virüsü', AIDS: 'edinilmiş immün yetmezlik sendromu', MRG: 'manyetik rezonans görüntüleme', DSÖ: 'Dünya Sağlık Örgütü', WHO: 'Dünya Sağlık Örgütü', TBMM: 'Türkiye Büyük Millet Meclisi',
+    KVKK: 'Kişisel Verilerin Korunması Kanunu', GSYH: 'gayrisafi yurt içi hasıla', GSYİH: 'gayrisafi yurt içi hasıla', TCMB: 'Türkiye Cumhuriyet Merkez Bankası', TÜİK: 'Türkiye İstatistik Kurumu', TDK: 'Türk Dil Kurumu', NATO: 'Kuzey Atlantik Antlaşması Örgütü', UNESCO: 'Birleşmiş Milletler Eğitim, Bilim ve Kültür Örgütü', UNICEF: 'Birleşmiş Milletler Çocuklara Yardım Fonu' };
+  const ABR = /[A-ZÇĞİÖŞÜ][A-ZÇĞİÖŞÜ0-9]{1,6}/;
+  // "Kan basıncı (KB)" ya da "KB (kan basıncı)" : baş harfleri tutan açılımları belgeden öğren
+  function learnAbbr(text) {
+    const M = new Map(); const ini = w => low(w).charAt(0);
+    const fits = (ab, ws) => { const L = [...low(ab).replace(/\d/g, '')]; const W = ws.filter(w => !/^(ve|ile|veya|of|and|the|in)$/i.test(w)); return L.length >= 2 && W.length === L.length && W.every((w, i) => ini(w) === L[i]); };
+    for (const m of text.matchAll(/([^\s()"“”,;:.]+(?:\s+[^\s()"“”,;:.]+){1,8})\s*\(([A-ZÇĞİÖŞÜ][A-ZÇĞİÖŞÜ0-9]{1,6})\)/g)) {
+      const ws = m[1].split(/\s+/); for (let k = 2; k <= ws.length; k++) { const c = ws.slice(-k); if (!/^(ve|ile|veya)$/i.test(c[0]) && fits(m[2], c)) { if (!M.has(m[2])) M.set(m[2], c.slice(1).every(w => /^[a-zçğıöşü]/.test(w)) ? low(c[0]) + ' ' + c.slice(1).join(' ') : c.join(' ')); break; } }
+    }
+    for (const m of text.matchAll(/(?:^|[\s(])([A-ZÇĞİÖŞÜ][A-ZÇĞİÖŞÜ0-9]{1,6})\s*\(([^()]{5,90})\)/gm)) { const c = m[2].trim(); if (!M.has(m[1]) && fits(m[1], c.split(/\s+/))) M.set(m[1], c); }
+    return M;
+  }
+  // her bölümde kısaltmanın ilk geçtiği yere açılımını ekle
+  function abbrExpander(text) {
+    const L = learnAbbr(text); const get = k => L.get(k) || (Object.prototype.hasOwnProperty.call(KNOWN, k) ? KNOWN[k] : null);
+    return (t, seen) => {
+      if (!/[a-zçğıöşü]/.test(t)) return t;
+      return t.replace(/(^|[\s"“'‘/-])([mtr]RNA|[A-ZÇĞİÖŞÜ][A-ZÇĞİÖŞÜ0-9]{1,6})(['’][a-zçğıöşü]+)?(?=[\s.,;:!?)/-]|$)/g, (m, pre, ab, suf, off, all) => {
+        const full = get(ab); if (!full || seen.has(ab)) return m; seen.add(ab);
+        if (low(all).includes(low(full).slice(0, Math.max(6, full.length - 3))) || /^\s*\(/.test(all.slice(off + m.length)) || /-$/.test(pre) || /^-/.test(all.slice(off + m.length))) return m;
+        return `${pre}${ab}${suf || ''} (${full})`;
+      });
+    };
+  }
+
+  const SEP = ' › ';
+  const HMARK = /^(#{2,6}) /;
+  // özete girmemesi gereken bölümler
+  const DROP_SEC = /^(\d+[.)]?\s*)?(kaynak(ça|lar|lar dizini)?|yararlanılan kaynaklar|referanslar|references|bibliography|içindekiler|contents|table of contents|teşekkür|özgeçmiş)\s*:?$/i;
+  const numDepth = t => { const m = t.match(/^(\d{1,2}(?:\.\d{1,2})*)[.)]?\s+\D/); return m ? m[1].split('.').length : 0; };
+  const hClean = t => t.replace(/^(\d{1,2}(\.\d{1,2})*[.)]?|[-•])\s+(?=\D)(?!(bölüm|ünite|hafta|konu|kısım|ders|gün|yüzyıl|dönem|sınıf|evre|aşama|dünya|basamak)(\s|$|[:.-]))/i, '').replace(/\s*:$/, '').replace(/\s*\((devam[ıi]?|devam ediyor)\)$/i, '').replace(/ › /g, ' - ').trim();
+
+  // Satırları paragrafa, paragrafları cümleye böl; başlık ve alt başlıkları izle.
+  // Her cümle: heading ("Konu › Alt konu"), slide (konum işareti), lead (altındaki maddeleri tanıtan cümle), madde
   function segment(text) {
     const lines = clean(text).split('\n').map(l => l.trim());
-    const out = []; let heading = ''; let buf = ''; let slide = 0; let fileNo = 0;
-    const flush = () => {
+    let out = []; let path = []; let buf = ''; let slide = 0; let fileNo = 0; let lead = null; let gid = 0; let drop = 0;
+    const explicit = lines.some(l => HMARK.test(l));
+    const isCaps = t => /[A-ZÇĞİÖŞÜ]{3}/.test(t) && !/[a-zçğıöşü]/.test(t);
+    const anyCaps = !explicit && lines.some(l => l.split(/\s+/).length <= 8 && isCaps(l));
+    const marks = new Map(); // konum işareti -> o anda geçerli başlık yolu
+    let explLv = 1, fresh = false;
+    const setHead = (lv, t, ex) => {
+      if (drop && lv > drop) return; drop = 0; lead = null;
+      if (DROP_SEC.test(t)) { drop = lv; return; }
+      const c = hClean(t); if (!c) return;
+      path = [...path.filter(h => h.lv < lv), { lv, t: c, file: fileNo }]; if (ex) explLv = lv; if (fresh) { marks.set(slide, path); fresh = false; }
+    };
+    const put = o => { fresh = false; if (drop) return null; const s = { heading: '', idx: out.length, slide, path, ...o }; out.push(s); return s; };
+    const flush = (madde) => {
       if (!buf) return;
       // kısaltmalardaki noktayı koru ki cümle ortadan bölünmesin
-      let t = buf.replace(/\b(vb|vs|örn|bkz|Dr|Prof|Doç|Sn|yy|Alm|İng|age|çev|haz)\.(?=\s)/gi, '$1\u0002')
+      let t = buf.replace(/(^|[\s(“"])(vb|vs|vd|örn|bkz|Dr|Prof|Doç|Sn|yy|Alm|İng|Lat|age|çev|haz|Şek|Bkz|Örn|Hz|No|Fig|[A-ZÇĞİÖŞÜa-z])\.(?=\s)/g, '$1$2\u0002')
         .replace(/(^|[\s(])([IVX]{1,4}|\d{1,2})\.(?=\s)/g, '$1$2\u0002');
       const parts = t.replace(/([.!?…])\s+(?=["“(«]?[A-ZÇĞİÖŞÜ0-9])/g, '$1\u0001').split('\u0001');
-      for (let p of parts) {
-        p = p.replace(/\u0002/g, '.').trim();
+      parts.forEach((p, i) => {
+        p = expandCommon(p.replace(/\u0002/g, '.').trim());
         const n = p.split(/\s+/).length;
-        if (n >= 3 && n <= 90 && /[a-zçğıöşü]/i.test(p)) out.push({ text: p, heading, idx: out.length, slide });
-      }
+        if (madde && lead && i === 0) { put({ text: p, madde: true, g: lead.g, kisa: n < 4 }); return; }
+        if (madde && n < 3 && parts.length === 1 && /[A-Za-zÇĞİÖŞÜçğıöşü]/.test(p)) { put({ text: p, madde: true, kisa: true, g: 0 }); return; }
+        if (n === 2 && !madde && /[a-zçğıöşü]{3}\.$/.test(p) && !/\d/.test(p)) { put({ text: p, kisa: true }); return; }
+        if ((n >= 3 || !madde && /:$/.test(p)) && /[a-zçğıöşü]/i.test(p)) { const s = put({ text: p }); if (s && madde && i === 0) s.madde = true; if (s && madde && i > 0) s.ek = true; if (s && !madde && i === parts.length - 1 && /:$/.test(p)) { s.g = ++gid; s.lead = true; lead = s; } }
+      });
       buf = '';
     };
+    const BULLET = /^([•*▪●○◦■□➢➤►✓✔·\uF000-\uF0FF]\s*|[-–]\s+)/;
     for (let li = 0; li < lines.length; li++) {
-      const l = lines[li], nx = lines[li + 1] || '';
-      { const sm = l.match(/^--- Slayt (\d+)/); if (sm) { flush(); slide = fileNo * 10000 + +sm[1]; continue; } }
+      let l = lines[li]; const nx = lines[li + 1] || '';
+      { const sm = l.match(/^--- Slayt (\d+)/); if (sm) { flush(); lead = null; slide = fileNo * 10000 + +sm[1]; marks.set(slide, path); fresh = true; continue; } }
       // sayfa/görsel işareti: cümle yarıda kalmışsa bölme, sadece konumu güncelle
-      { const pm2 = l.match(/^--- Sayfa (\d+)/); if (pm2) { if (!buf || /[.!?:]$/.test(buf)) flush(); slide = fileNo * 10000 + +pm2[1]; continue; } }
-      if (/^=====/.test(l)) { flush(); fileNo++; heading = ''; slide = 0; continue; }
+      { const pm2 = l.match(/^--- Sayfa (\d+)/); if (pm2) { if (!buf || /[.!?:]$/.test(buf)) flush(); slide = fileNo * 10000 + +pm2[1]; fresh = false; marks.set(slide, path); continue; } }
+      if (/^=====/.test(l)) { flush(); fileNo++; path = []; slide = 0; lead = null; drop = 0; explLv = 1; continue; }
       if (!l) { flush(); continue; }
-      if (/^## /.test(l)) { flush(); heading = l.slice(3).trim(); continue; }
+      if (/\.{4,}\s*\d+$/.test(l) || /(\s\.){4,}\s*\d+$/.test(l)) { flush(); continue; } // içindekiler satırı
+      { const hm = l.match(HMARK); if (hm) { flush(); setHead(hm[1].length - 1, l.slice(hm[0].length).trim(), true); continue; } }
       // "• Terim :: anlam" sözlük satırı
       const pm = l.match(/^•\s*(.+?) :: (.+)$/);
-      if (pm) { flush(); const term = pm[1].trim(), def = pm[2].trim(); out.push({ text: term + ': ' + def, heading, idx: out.length, slide, pair: { term, def } }); continue; }
+      if (pm) { flush(); const term = expandCommon(pm[1].trim()), def = expandCommon(pm[2].trim()); put({ text: term + ': ' + def, pair: { term, def }, ...(lead ? { madde: true, g: lead.g } : {}) }); continue; }
       const wc = l.split(/\s+/).length;
-      if (wc <= 8 && !/[.,;:]$/.test(l) && /^[A-ZÇĞİÖŞÜ0-9"“(]/.test(l) && (!buf || /[.!?:]$/.test(buf)) && !/[.!?;]\s/.test(l) && !/^[a-zçğıöşü]/.test(nx) && /[A-Za-zÇĞİÖŞÜçğıöşü]/.test(l) && !/^\d+$/.test(l)) { flush(); heading = l.replace(/^[\d.\-•\s]+/, ''); continue; }
+      if (wc <= 8 && !/[.,;:]$/.test(l) && /^[A-ZÇĞİÖŞÜ0-9"“(]/.test(l) && (!buf || /[.!?:]$/.test(buf)) && !/[.!?;]\s/.test(l.replace(/^\d{1,2}(\.\d{1,2})*[.)]\s/, '')) && !/^[a-zçğıöşü]/.test(nx) && /[A-Za-zÇĞİÖŞÜçğıöşü]/.test(l) && !/^\d+$/.test(l)
+        && !(buf && /:$/.test(buf))) {
+        flush(); const d = numDepth(l); setHead(explicit ? explLv + 1 : d ? d + (anyCaps && !isCaps(l) ? 1 : 0) : isCaps(l) || !anyCaps ? 1 : 2, l); continue; }
       // madde işaretli satır kendi başına bir cümle olabilir
-      if (/^[•\-–*▪●○◦■□➢➤►✓✔\uF000-\uF0FF]\s*/.test(l)) { flush(); buf = l.replace(/^[•\-–*▪●○◦■□➢➤►✓✔\uF000-\uF0FF]\s*/, ''); if (!/[.!?]$/.test(buf)) buf += '.'; flush(); continue; }
+      if (BULLET.test(l)) { flush(); l = l.replace(BULLET, ''); if (!l) continue; buf = l; if (!/[.!?:]$/.test(buf)) buf += '.'; flush(true); continue; }
+      const ol = l.match(/^(\d{1,2}|[a-zçğıöşü])[.)]\s+(.*)$/);
+      if (ol && (lead || !buf)) { flush(); buf = ol[2]; if (!/[.!?:,;]$/.test(buf) && !/^[a-zçğıöşü(]/.test(nx)) buf += '.'; if (/[.!?:]$/.test(buf)) flush(true); else { while (/^[a-zçğıöşü(]/.test(lines[li + 1] || '')) buf += ' ' + lines[++li]; if (!/[.!?:]$/.test(buf)) buf = buf.replace(/[,;]$/, '') + '.'; flush(true); } continue; }
+      if (!buf) lead = null;
       buf += (buf ? ' ' : '') + l;
     }
     flush();
-    // tekrarları at
+    // belgenin tek olan en üst başlığı kitap/ders adıdır: her başlığın önüne yazma
+    const files = new Set(out.map(s => Math.floor(s.slide / 10000)).concat([...marks.keys()].map(k => Math.floor(k / 10000))));
+    const all = [...out.map(s => s.path), ...marks.values()];
+    for (const f of new Set(all.flat().map(h => h.file))) {
+      const tops = new Set(all.filter(p => p.length && p[0].file === f).map(p => p[0]));
+      const deep = all.some(p => p.length > 1 && p[0].file === f);
+      if (tops.size === 1 && deep) { const root = [...tops][0]; root.root = true; }
+    }
+    const name = p => { const q = p.length > 1 ? p.filter(h => !h.root) : p; return q.map(h => h.t).join(SEP); };
+    out.forEach(s => { s.heading = name(s.path); s.kok = (s.path[0] && s.path[0].root && s.path[0].t) || ''; delete s.path; });
+    // tekrarları at (maddeler farklı başlıklarda aynı olabilir)
     const seen = new Set();
-    return out.filter(s => { const k = low(s.text); if (seen.has(k)) return false; seen.add(k); return true; });
+    out = out.filter(s => { const k = (s.madde || s.pair || s.lead ? s.heading + '|' + (s.g || '') + '|' : '') + low(s.text); if (seen.has(k)) return false; seen.add(k); return true; });
+    out.forEach((s, i) => { s.idx = i; });
+    out.marks = new Map([...marks].map(([k, p]) => [k, name(p)]));
+    return out;
   }
 
   function analyze(text) {
@@ -96,6 +182,7 @@
       if (first && hs.has(first)) sc *= 1.35;
       if (s.pos === 0) sc *= 1.5; else if (s.pos === 1) sc *= 1.1;
       if (/^[^,]{2,40},\s/.test(s.text) && /(d|t)[ıiuü]r\.$|(d|t)[ıiuü]r\s*\.?$/i.test(s.text)) sc *= 1.2;
+      if (s.kisa) sc *= 0.2; if (s.lead) sc *= 0.6;
       s.score = sc;
     }
     // anahtar kavramlar
@@ -142,7 +229,7 @@
   }
   function slideTitle(sd) {
     const cands = sd.shapes.filter(sh => /title|ctrTitle/i.test(sh.type));
-    const pick = cands.length ? cands : sd.shapes.filter(sh => { const t = sh.paras.join(' '); return sh.paras.length <= 3 && WC(t) <= 9 && !sh.paras.some(pairOf) && !/[.!?]$/.test(t) && !JUNK(t); });
+    const pick = cands.length ? cands : sd.shapes.filter(sh => { const t = sh.paras.join(' '); return sh.paras.length <= 3 && WC(t) <= 9 && !sh.paras.some(pairOf) && !/(^|\s)[=+]/.test(t) && !/[.!?]$/.test(t) && !JUNK(t); });
     if (!pick.length) return '';
     const best = [...pick].sort((a, b) => (b.sz - a.sz) || (a.y - b.y))[0];
     if (!cands.length && pick.length > 1 && best.sz === 0) { const top = [...pick].sort((a, b) => a.y - b.y)[0]; return tidy(top.paras.join(' ')); }
@@ -150,15 +237,16 @@
   }
   function slidesToText(slides) {
     const out = []; let lastTitle = null;
+    const J = ',\u2009'; // liste birleştirici: ekranda virgül gibi görünür, gösterirken maddelere geri ayrılır
     const DROP_SLIDE = /^(teşekkür|tesekkur|dinlediğiniz|kaynak|kaynakça|kaynaklar|referanslar|references|bibliography|sorular|soru[\s-]*cevap|q\s*&\s*a|thank)/i;
     slides.forEach((sd, si) => {
-      let title = slideTitle(sd);
+      let title = slideTitle(sd).replace(/\s*\((devam[ıi]?|\d+(\/\d+)?)\)$/i, '').replace(/ › /g, ' - ');
       sd.heading = null;
       if (DROP_SLIDE.test(title)) return;
       if (META.test(title)) title = '';
       const isMeta = !title && sd.shapes.some(sh => sh.paras.some(p => META.test(p)));
       sd.heading = isMeta ? null : (title || lastTitle || '');
-      const lines = []; const metaSlide = sd.shapes.some(sh => sh.paras.some(p => META.test(p)));
+      const lines = []; let inSub = false; const back = () => { if (inSub && (title || lastTitle)) lines.push('## ' + (title || lastTitle)); inSub = false; }; const metaSlide = sd.shapes.some(sh => sh.paras.some(p => META.test(p)));
       for (const sh of sd.shapes) {
         const own = tidy(sh.paras.join(' '));
         if (own === title) continue;
@@ -166,6 +254,7 @@
         // ilk slaytlarda ve künye slaytlarında isim satırlarını at
         if (metaSlide || si === 0) ps = ps.filter(p => !NAMEISH(p) && WC(p) >= 4);
         if (!ps.length) continue;
+        back();
         const pairs = ps.map(pairOf);
         const nPair = pairs.filter(Boolean).length;
         if (nPair >= 2 && nPair >= ps.length * 0.5) {
@@ -181,12 +270,13 @@
           if (ps.length > 1 && (/:$/.test(ps[0]) || /^\d+\.\s/.test(ps[0]))) { label = (title ? title + ', ' : '') + ps[0].replace(/:$/, '').replace(/^\d+\.\s*/, ''); items = ps.slice(1); }
           if (items.length === 1 && pairs[ps.indexOf(items[0])]) { const pr = pairs[ps.indexOf(items[0])]; lines.push('• ' + pr.term + ' :: ' + pr.def); continue; }
           items = items.map(x => x.replace(/^\d+\.\s*/, ''));
-          lines.push('• ' + (label ? label + ' :: ' : '') + items.join(', '));
+          if (label !== title && title) { lines.push('### ' + label.slice(title.length + 2)); inSub = true; label = label.slice(title.length + 2); }
+          lines.push('• ' + (label ? label + ' :: ' : '') + items.join(J));
         } else {
-          ps.forEach((p, i) => { const pr = pairs[i]; if (pr && WC(pr.def) <= 8) lines.push('• ' + pr.term + ' :: ' + pr.def.replace(/[.]$/, '')); else lines.push('• ' + (/[.!?:]$/.test(p) ? p : p + '.')); });
+          ps.forEach((p, i) => { const pr = pairs[i]; const sub = /:$/.test(p) && WC(p) <= 7 && i < ps.length - 1 && (title || lastTitle); if (sub) { lines.push('### ' + p.replace(/^\d+[.)]\s*/, '').replace(/\s*:$/, '')); inSub = true; return; } if (pr && WC(pr.def) <= 8) lines.push('• ' + pr.term + ' :: ' + pr.def.replace(/[.]$/, '')); else lines.push('• ' + (/[.!?:]$/.test(p) ? p : p + '.')); });
         }
       }
-      if (sd.notes) lines.push(sd.notes);
+      if (sd.notes) { back(); lines.push(sd.notes); }
       if (!lines.length && !title) return;
       const head = title && title !== lastTitle ? '## ' + title : '';
       if (title) lastTitle = title;
@@ -203,7 +293,7 @@
     // 1) tablo satırları (sekmeyle ayrılmış hücreler)
     const L = [];
     for (const r of raw) {
-      if (r.includes('\t') && !/^(--- |## |=====)/.test(r.trim())) {
+      if (r.includes('\t') && !/^(--- |#{2,6} |=====)/.test(r.trim())) {
         const cells = r.split('\t').map(c => tidy(c)).filter(Boolean);
         if (cells.length === 2 && HEADER_ROW.test(cells[0]) && HEADER_ROW.test(cells[1])) continue;
         if (cells.length === 2 && WC(cells[0]) <= 6 && !/[.!?]$/.test(cells[0])) { L.push('• ' + cells[0] + ' :: ' + cells[1].replace(/[.]$/, '')); continue; }
@@ -218,16 +308,16 @@
       if (/^--- Slayt /.test(l)) sl = true; else if (/^=====/.test(l)) sl = false;
       if (sl) { M.push(l); inS[M.length - 1] = true; continue; }
       const prev = M[M.length - 1];
-      const plain = x => x && !/^(--- |## |=====|• .* :: )/.test(x);
+      const plain = x => x && !/^(--- |#{2,6} |=====|• .* :: )/.test(x);
       if (prev !== undefined && !inS[M.length - 1] && /^[•▪●○◦■□➢➤►✓✔·\uF000-\uF0FF]$/.test(prev) && l) { M[M.length - 1] = '• ' + l; continue; }
       if (!inS[M.length - 1] && plain(prev) && plain(l) && !/[.!?:]$/.test(prev) && /^[a-zçğıöşü(]/.test(l) && !BUL.test(l)) M[M.length - 1] = prev + ' ' + l;
       else M.push(l);
     }
     // künye satırları (hazırlayan, öğretim üyesi, teşekkür...) özete girmesin
-    for (let i = 0; i < M.length; i++) if (M[i] && !inS[i] && !/^(--- |=====)/.test(M[i]) && META.test(M[i]) && WC(M[i]) <= 14) M[i] = '';
+    for (let i = 0; i < M.length; i++) if (M[i] && !inS[i] && !/^(--- |=====)/.test(M[i]) && META.test(M[i]) && WC(M[i]) <= 14 && !DROP_SEC.test(M[i].replace(HMARK, ''))) M[i] = '';
     // 3) terim-anlam satırları: art arda en az iki tane ya da madde işaretli olanlar
     const cand = M.map((l, i) => {
-      if (!l || inS[i] || /^(--- |## |=====)/.test(l) || / :: /.test(l)) return null;
+      if (!l || inS[i] || /^(--- |#{2,6} |=====)/.test(l) || / :: /.test(l)) return null;
       const t = tidy(l.replace(BUL, '')); const pr = pairOf(t);
       if (!pr || WC(pr.def) > 14 || /[.!?]$/.test(pr.term)) return null;
       return { pr, bul: BUL.test(l) };
@@ -267,59 +357,125 @@
     return chosen;
   }
 
-  // Belgenin her bölümünü kapsayan, sırayı koruyan seçim
-  function selectCovering(list) {
+  // Belgenin her bölümünü kapsayan, sırayı koruyan seçim (tight: video için kısa liste)
+  function selectCovering(list, tight) {
     const secs = []; let cur = null;
     list.forEach(s => { if (!cur || cur.heading !== s.heading) { cur = { heading: s.heading, items: [] }; secs.push(cur); } cur.items.push(s); });
     const n = list.length;
-    if (n <= 30) return [...list].sort((a, b) => a.idx - b.idx);
-    const target = Math.min(40, Math.max(8, Math.round(n * 0.75)));
+    if (n <= (tight ? 30 : 90)) return [...list];
+    const target = tight ? Math.min(40, Math.round(n * 0.75)) : Math.min(260, Math.max(90, Math.round(n * 0.65)));
     const chosen = [];
     for (const sec of secs) {
-      const quota = Math.min(sec.items.length, Math.max(1, Math.round(sec.items.length / n * target)));
+      const quota = Math.min(sec.items.length, Math.max(tight ? 1 : Math.min(4, sec.items.length), Math.round(sec.items.length / n * target)));
       pickSoft(sec.items, quota).forEach(s => chosen.push(s));
     }
     return chosen.sort((a, b) => a.idx - b.idx);
   }
 
-  const cap = s => s.charAt(0).toLocaleUpperCase('tr') + s.slice(1);
+  // ---------- sınavda çıkabilecek konular (tahmin): sınav sorusuna dönüşen içerik türlerini ara ----------
+  function examTopics(sents) {
+    const S = new Map();
+    for (const s of sents) { if (!s.heading) continue; if (!S.has(s.heading)) S.set(s.heading, []); S.get(s.heading).push(s); }
+    const res = [];
+    for (const [h, L] of S) {
+      const t = L.map(s => low(s.pair && s.pair.term === h.split(SEP).pop() ? s.pair.def : s.text)).join('\n'), hl = low(h.split(SEP).pop()); let p = 0; const why = [];
+      const add = (v, w) => { p += v; why.push(w); };
+      if (/(sınavda|sınavlarda|sınav sorusu|unutulmamalı|unutmay|mutlaka|dikkat edil|çok önemli|en önemli|önemlidir|kritik)/.test(t)) add(3, 'metinde özellikle vurgulanıyor');
+      const defs = L.filter(s => !s.pair && /(denir|denilir|denmektedir|tanımlanır|adı verilir|olarak bilinir|anlamına gelir|demektir|ifade eder|is defined|refers to|is called)/.test(low(s.text))).length;
+      if (defs) add(Math.min(3, 1 + defs), 'tanım var');
+      const pr = L.filter(s => s.pair).length; if (pr >= 3) add(2, 'terim listesi var');
+      if (L.filter(s => s.madde).length >= 3 || /(ayrılır|sınıflandırıl|çeşitleri|türleri|grupta|gruba|evrede|aşamada|basamak)/.test(t) || L.some(s => s.pair && s.pair.def.includes('\u2009'))) add(2, 'sınıflandırma veya maddeler var');
+      if (/(fark|karşılaştır|çeşit|tür|sınıf|evre|aşama|belirti|bulgu|neden|sebep|sonuç|özellik|görev|işlev|tedavi|tanı|ilke|formül)/.test(hl)) add(2, 'sık sorulan bir başlık türü');
+      if (/(^|\s)en (sık|büyük|küçük|uzun|kısa|geniş|yaygın|fazla|az|çok|yüksek|düşük|kalın|ince|hızlı|yavaş|güçlü)(\s|$)|hariç|dışında|yalnızca|(^|\s)sadece\s|(^|\s)ilk (kez|defa|olarak)/.test(t)) add(2, 'ayırt edici bilgi var');
+      if (/\d/.test(t.replace(/^\d+[.)]/gm, ''))) add(1, 'sayı veya tarih var');
+      res.push({ h, p, why });
+    }
+    const max = Math.max(0, ...res.map(x => x.p));
+    if (max < 3) return new Map();
+    const k = Math.max(1, Math.ceil(res.length * 0.4));
+    const top = res.filter(x => x.p >= 3).sort((a, b) => b.p - a.p).slice(0, k);
+    return new Map(top.map(x => [x.h, x.why.slice(0, 3)]));
+  }
+  // önceki cümleye bağlı cümle tek başına anlaşılmaz: öncekiyle aynı maddede kalsın
+  const LINKED = /^(Bu|Bunlar|Bunun|Bunu|Buna|Bunların|Bunlardan|Bunlara|Böylece|Böylelikle|Ancak|Fakat|Ama|Ayrıca|Örneğin|Dolayısıyla|Çünkü|Yani|Oysa|Aksi|Bundan|O|Onlar|This|These|It|They|However|Therefore)[\s,]/;
 
   function summarize(text) {
-    const FT = flatToText(text); const A = analyze(FT);
-    const h0 = (FT.match(/^## (.{2,120})$/m) || [])[1];
+    const FT = flatToText(text); const A = analyze(FT); const EX = abbrExpander(FT);
+    const h0 = (FT.match(/^#{2,6} (.{2,120})$/m) || [])[1];
     if (A.sents.length < 2) throw new Error('Dosyada özetlenecek kadar metin bulunamadı');
-    const isShortPair = s => s.pair && s.pair.def.length <= 70;
+    const isShortPair = s => s.pair && !s.g && s.pair.def.length <= 70;
     // neredeyse aynı cümleleri bir kez al
     const kept = [];
-    const prose = A.sents.filter(s => !isShortPair(s)).filter(s => { if (s.stems.size >= 3 && kept.some(k => jacc(k, s.stems) >= 0.8)) return false; kept.push(s.stems); return true; });
+    const prose = A.sents.filter(s => !isShortPair(s)).filter(s => { if (s.madde || s.lead) return true; if (s.stems.size >= 3 && kept.some(k => jacc(k, s.stems) >= 0.8)) return false; kept.push(s.stems); return true; });
     // kısa terim-anlam çiftleri: bölüm bölüm, hiçbirini atlamadan listele
     const groups = []; let g = null;
     A.sents.filter(isShortPair).forEach(s => {
       const same = g && g.heading === s.heading && g.items.find(x => low(x.term) === low(s.pair.term));
       if (same) { if (!low(same.def).includes(low(s.pair.def))) same.def += '; ' + s.pair.def; return; }
-      if (!g || g.heading !== s.heading || g.items.length >= 8) { if (groups.length >= 30) return; g = { heading: s.heading, idx: s.idx, slide: s.slide, items: [] }; groups.push(g); } g.items.push({ ...s.pair }); });
-    const top = [...selectCovering(prose).map(s => ({ idx: s.idx, slayt: s.slide || 0, baslik: s.heading || '', aciklama: s.text })),
-      ...groups.map(x => ({ idx: x.idx, slayt: x.slide || 0, baslik: x.heading || '', aciklama: x.items.map(p => p.term + ': ' + p.def).join(' · '), liste: x.items }))].sort((a, b) => a.idx - b.idx);
-    const heads = []; for (const s of A.sents) if (s.heading && !heads.includes(s.heading)) heads.push(s.heading);
-    const lead = pickTop(prose.length >= 2 ? prose : A.sents, Math.min(2, prose.length || A.sents.length)).sort((a, b) => a.idx - b.idx).map(s => s.text).join(' ');
-    const overview = heads.length >= 4 ? 'Bu dosyada şu konular var. ' + heads.slice(0, 14).join(', ') + (heads.length > 14 ? ' ve diğerleri' : '') + '. ' + lead : pickTop(A.sents, Math.min(3, A.sents.length)).sort((a, b) => a.idx - b.idx).map(s => s.text).join(' ');
+      if (!g || g.heading !== s.heading || g.items.length >= 8) { if (groups.length >= 60) return; g = { heading: s.heading, idx: s.idx, slide: s.slide, items: [] }; groups.push(g); } g.items.push({ ...s.pair }); });
+    const tight = new Set(selectCovering(prose.filter(s => !s.kisa), true));
+    const sel = new Set(selectCovering(prose));
+    // seçilen maddenin tanıtım cümlesi ve diğer maddeleri, "Bu ..." cümlesinin öncesi de gelsin
+    for (const s of prose) if (s.g && sel.has(s)) prose.forEach(o => { if (o.g === s.g) sel.add(o); });
+    for (let i = prose.length - 1; i > 0; i--) if (sel.has(prose[i]) && LINKED.test(prose[i].text) && prose[i - 1].heading === prose[i].heading && prose[i].idx === prose[i - 1].idx + 1) sel.add(prose[i - 1]);
+    const pts = []; let last = null;
+    for (const s of prose) {
+      if (!sel.has(s)) continue;
+      const oz = tight.has(s);
+      const same = last && last.baslik === (s.heading || '') && last.s.idx === s.idx - 1;
+      if (last && s.madde && s.g && last.g === s.g) { last.maddeler.push(s.text); last.s = s; last.oz = last.oz || oz; continue; }
+      if (last && s.kisa && !s.g && last.kisa && last.baslik === (s.heading || '')) { last.maddeler.push(s.text); last.s = s; continue; }
+      if (same && !s.madde && !s.lead && !last.kisa && !last.g && (s.ek || LINKED.test(s.text)) && last.cumleler.join(' ').length < 420) { last.cumleler.push(s.text); last.s = s; last.oz = last.oz || oz; continue; }
+      if (s.pair) { last = null; pts.push({ idx: s.idx, slayt: s.slide || 0, baslik: s.heading || '', oz, liste: [{ ...s.pair }] }); continue; }
+      last = { idx: s.idx, slayt: s.slide || 0, baslik: s.heading || '', cumleler: s.kisa && !s.g ? [] : [s.text], maddeler: s.kisa && !s.g ? [s.text] : [], g: s.lead ? s.g : 0, kisa: !!(s.kisa && !s.g), oz: oz || !!s.kisa, s };
+      pts.push(last);
+    }
+    const all = [...pts.map(({ s, g: g0, kisa, ...x }) => x),
+      ...groups.map(x => ({ idx: x.idx, slayt: x.slide || 0, baslik: x.heading || '', oz: true, liste: x.items }))].sort((a, b) => a.idx - b.idx);
+    const exam = examTopics(A.sents);
+    const seenAb = new Map(); const nodot = t => t.replace(/([^.])\.$/, '$1');
+    const top = all.map(({ cumleler, maddeler, ...x }) => {
+      if (!seenAb.has(x.baslik)) seenAb.set(x.baslik, new Set()); const sn = seenAb.get(x.baslik);
+      x.sinav = exam.get(x.baslik) || null;
+      if (x.liste) { x.liste = x.liste.map(p => ({ term: p.term, def: EX(p.def, sn) })); x.aciklama = x.liste.map(p => p.term + ': ' + p.def).join(' · '); return x; }
+      x.metin = EX(cumleler.join(' '), sn); if (maddeler.length) x.maddeler = maddeler.map(m => EX(m.length < 60 ? nodot(m) : m, sn));
+      x.aciklama = x.maddeler ? (x.metin ? x.metin + ' ' : '') + x.maddeler.map(nodot).join(x.maddeler.some(m => m.includes(',')) ? '; ' : ', ') + '.' : x.metin;
+      return x;
+    });
+    // sınavlık bölümlerin cümleleri quizde öne çıksın
+    A.sents.forEach(s => { if (exam.has(s.heading)) s.score *= 1.2; });
+    const heads = []; for (const s of A.sents) { const h = (s.heading || '').split(SEP)[0]; if (h && !heads.includes(h)) heads.push(h); }
+    const whole = prose.filter(s => !s.kisa && !s.lead && !s.madde && !s.pair && !LINKED.test(s.text)); const lsrc = whole.length >= 2 ? whole : prose.length >= 2 ? prose.filter(s => !s.kisa) : A.sents;
+    const lead0 = pickTop(lsrc, Math.min(2, lsrc.length)).sort((a, b) => a.idx - b.idx).map(s => /[.!?…]$/.test(s.text) ? s.text : s.text.replace(/:$/, '') + '.').join(' ');
+    const overview = heads.length >= 4 ? 'Bu dosyada şu konular var. ' + heads.slice(0, 14).join(', ') + (heads.length > 14 ? ' ve diğerleri' : '') + '. ' + lead0 : pickTop(lsrc, Math.min(3, lsrc.length)).sort((a, b) => a.idx - b.idx).map(s => s.text).join(' ');
     const pairs = []; const seenT = new Set();
     for (const s of A.sents) if (s.pair) { const k = low(s.pair.term); const ex = pairs.find(x => low(x.terim) === k);
       if (!ex) pairs.push({ terim: s.pair.term, tanim: s.pair.def, bolum: s.heading || '' }); else if (!low(ex.tanim).includes(low(s.pair.def))) ex.tanim += '; ' + s.pair.def; }
-    const termList = pairs.length >= 4 ? pairs.slice(0, 120) : A.terms.slice(0, 12).map(t => {
-      const ss = A.sents.filter(s => s.stems.has(t.st)).sort((a, b) => b.score - a.score);
-      const starts = s => low(s.text).startsWith(t.st);
-      const DEF = /(denir|tanımlanır|adı verilir|olarak bilinir|anlamına gelir|demektir|ifade eder|is defined|refers to|means|d[ıiuü]r\.$|t[ıiuü]r\.$)/i;
-      const def = ss.find(s => starts(s) && DEF.test(s.text)) || ss.find(starts) || ss.find(s => /(denir|tanımlanır|adı verilir|olarak bilinir|anlamına gelir|demektir|ifade eder|is defined|refers to|means)/i.test(s.text)) || ss[0];
-      return { terim: /^[a-zçğıöşü]/.test(t.word) ? cap(t.word) : t.word, tanim: def ? def.text : '' };
-    });
+    const termList = pairs.length >= 4 ? pairs.slice(0, 120) : conceptList();
+    function conceptList() {
+      // kavram kartı ancak metinde o kavramla başlayan açıklayıcı bir cümle varsa yapılır
+      const DEF = /(denir|tanımlanır|adı verilir|olarak bilinir|anlamına gelir|demektir|ifade eder|is defined|refers to|means|d[ıiuü]r\.$|t[ıiuü]r\.$|[ıiuüae]r\.$)/i;
+      const out = [], used = new Set();
+      const label = x => { const m = x.match(/^([^,.;:]{3,40}?) \(([A-ZÇĞİÖŞÜ][A-ZÇĞİÖŞÜ0-9]{1,6})\)/) || x.match(/^([^,.;:]{3,40}?),\s/); if (m && WC(m[1]) <= 4) return m[2] ? `${m[1]} (${m[2]})` : m[1]; return x.split(/\s+/)[0].replace(/[,;:]$/, ''); };
+      for (const t of A.terms.slice(0, 40)) {
+        if (out.length >= 14) break;
+        const ss = A.sents.filter(s => !s.kisa && !s.lead && !s.pair && !LINKED.test(s.text) && s.stems.has(t.st) && low(s.text).startsWith(t.st) && DEF.test(s.text) && !used.has(s.text)).sort((a, b) => b.score - a.score);
+        const s = ss.find(x => low(label(x.text)) !== '' && !out.some(o => low(o.terim) === low(label(x.text)))); if (!s) continue;
+        used.add(s.text); out.push({ terim: cap(label(s.text)), tanim: EX(s.text, new Set()) });
+      }
+      for (const s of A.sents) if (s.pair && out.length < 14 && !out.some(o => low(o.terim) === low(s.pair.term))) out.push({ terim: s.pair.term, tanim: s.pair.def.replace(/\u2009/g, ' ') });
+      return out;
+    }
+    const kok = (A.sents.find(s => s.kok) || {}).kok;
     const firstH = A.sents.find(s => s.heading);
     const s1 = (FT.match(/^--- Slayt 1 ---\n## (.{2,120})$/m) || [])[1];
-    const title = s1 ? [s1.trim()] : h0 && !/^--- Slayt /m.test(FT) ? [h0.trim()] : firstH ? [firstH.heading] : null;
+    const title = s1 ? [s1.trim()] : h0 && !/^--- Slayt /m.test(FT) ? [hClean(h0.trim())] : kok ? [kok] : firstH ? [firstH.heading.split(SEP)[0]] : null;
     return {
       baslik: title ? title[0] : (A.terms[0] ? cap(A.terms[0].word) + ' özeti' : 'Özet'),
-      genel_bakis: overview,
+      genel_bakis: EX(overview.replace(/\u2009/g, ' '), new Set()),
       onemli_noktalar: top.map(({ idx, ...x }) => x),
+      sinav_konulari: [...exam.entries()].map(([baslik, neden]) => ({ baslik, neden })),
+      konum_baslik: A.sents.marks,
       anahtar_kavramlar: termList,
       sozluk: pairs.length >= 4,
       tahmini_baslik: !title,
@@ -353,7 +509,7 @@
     const termStems = new Set(A.terms.slice(0, 60).map(t => t.st));
     const allWordsByStem = A.surface;
     // aday cümleler: en yüksek puanlılar
-    const ranked = [...A.sents].filter(s => s.text.length < 320 && !s.pair).sort((a, b) => b.score - a.score);
+    const ranked = [...A.sents].filter(s => s.text.length < 320 && !s.pair && !s.kisa && !s.lead).sort((a, b) => b.score - a.score);
     const poolSize = zorluk === 'kolay' ? Math.max(n * 2, 12) : zorluk === 'zor' ? Math.max(n * 5, 40) : Math.max(n * 3, 25);
     const pool = shuffle(ranked.slice(0, poolSize), r).sort((a, b) => b.score - a.score * (0.6 + r() * 0.8));
     const used = new Set(); const qs = [];
@@ -479,5 +635,5 @@
     return shuffle(qs, r);
   }
 
-  root.Engine = { summarize, build, segment, slidesToText, slideTitle, flatToText };
+  root.Engine = { summarize, build, segment, slidesToText, slideTitle, flatToText, hClean, SEP };
 })(typeof window !== 'undefined' ? window : globalThis);
